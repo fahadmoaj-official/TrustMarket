@@ -180,7 +180,7 @@ export function MarketplacePage() {
               type="button"
               className="btn btn-gold btn-sm"
               onClick={() =>
-                navigate(user.verificationStatus === 'pending' ? 'admin' : 'verify')
+                navigate(user.verificationStatus === 'pending' ? 'dashboard' : 'verify')
               }
             >
               {user.verificationStatus === 'pending'
@@ -453,7 +453,7 @@ export function MarketplacePage() {
                   type="button"
                   className="btn btn-gold"
                   onClick={() =>
-                    navigate(user.sellerStatus === 'pending' ? 'admin' : 'verify')
+                    navigate(user.sellerStatus === 'pending' ? 'dashboard' : 'verify')
                   }
                 >
                   {user.sellerStatus === 'pending'

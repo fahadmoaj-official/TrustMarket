@@ -1,25 +1,19 @@
-import { Menu, ShieldCheck, X } from 'lucide-react'
+import { LogIn, LogOut, Menu, ShieldCheck, User, X } from 'lucide-react'
 import { useState } from 'react'
 import { useApp } from '../context/useApp'
 import type { NavRoute } from '../types'
 import { VerifiedBadge } from './VerifiedBadge'
 
+// Admin is intentionally NOT listed in the navbar — owners sign in via Login on the right.
 const NAV_ITEMS: { route: NavRoute; label: string }[] = [
   { route: 'home', label: 'Home' },
   { route: 'marketplace', label: 'Marketplace' },
   { route: 'verify', label: 'Verify Identity' },
   { route: 'disputes', label: 'Disputes' },
-  { route: 'admin', label: 'Admin' },
 ]
 
 export function Navbar() {
-  const {
-    route,
-    navigate,
-    user,
-    pendingVerificationCount,
-    openDisputeCount,
-  } = useApp()
+  const { route, navigate, isAuthenticated, user, logout } = useApp()
   const [menuOpen, setMenuOpen] = useState(false)
 
   const handleNav = (r: NavRoute) => {
@@ -43,79 +37,76 @@ export function Navbar() {
         </button>
 
         <nav className="nav-links" aria-label="Primary navigation">
-          {NAV_ITEMS.map((item) => {
-            const count =
-              item.route === 'admin'
-                ? pendingVerificationCount + openDisputeCount
-                : 0
-            return (
-              <button
-                key={item.route}
-                type="button"
-                className={`nav-link ${route === item.route ? 'active' : ''}`}
-                onClick={() => handleNav(item.route)}
-              >
-                {item.label}
-                {count > 0 && <span className="nav-count">{count}</span>}
-              </button>
-            )
-          })}
+          {NAV_ITEMS.map((item) => (
+            <button
+              key={item.route}
+              type="button"
+              className={`nav-link ${route === item.route ? 'active' : ''}`}
+              onClick={() => handleNav(item.route)}
+            >
+              {item.label}
+            </button>
+          ))}
         </nav>
 
         <div className="nav-actions">
-          <button
-            type="button"
-            className="desktop-only pill"
-            style={{
-              background:
-                user.verificationStatus === 'verified'
-                  ? 'var(--green-50)'
-                  : user.verificationStatus === 'pending'
-                    ? 'var(--gold-50)'
-                    : 'var(--bg-subtle)',
-              border:
-                user.verificationStatus === 'verified'
-                  ? '1px solid var(--green-200)'
-                  : user.verificationStatus === 'pending'
-                    ? '1px solid var(--gold-200)'
-                    : '1px solid var(--border)',
-              color:
-                user.verificationStatus === 'verified'
-                  ? 'var(--green-900)'
-                  : user.verificationStatus === 'pending'
-                    ? 'var(--gold-700)'
-                    : 'var(--text-secondary)',
-              cursor: 'pointer',
-              padding: '6px 12px',
-            }}
-            onClick={() => handleNav('verify')}
-          >
-            {user.verificationStatus === 'verified' ? (
-              <>
-                <VerifiedBadge
-                  size={15}
-                  variant={user.sellerStatus === 'verified' ? 'seller' : 'buyer'}
-                />
-                {user.sellerStatus === 'verified' ? 'Verified Seller' : 'Verified Buyer'}
-              </>
-            ) : user.verificationStatus === 'pending' ? (
-              'Pending (24–48h)'
-            ) : (
-              'Unverified'
-            )}
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-primary btn-sm desktop-only"
-            onClick={() =>
-              handleNav(
-                user.verificationStatus === 'verified' ? 'marketplace' : 'verify',
-              )
-            }
-          >
-            {user.verificationStatus === 'verified' ? 'Shop Now' : 'Verify Now'}
-          </button>
+          {isAuthenticated ? (
+            <>
+              <button
+                type="button"
+                className="desktop-only pill"
+                style={{
+                  background:
+                    user.role === 'admin'
+                      ? 'var(--green-950)'
+                      : user.verificationStatus === 'verified'
+                        ? 'var(--green-50)'
+                        : 'var(--bg-subtle)',
+                  border:
+                    user.role === 'admin'
+                      ? '1px solid var(--green-800)'
+                      : user.verificationStatus === 'verified'
+                        ? '1px solid var(--green-200)'
+                        : '1px solid var(--border)',
+                  color:
+                    user.role === 'admin'
+                      ? '#D1FAE5'
+                      : user.verificationStatus === 'verified'
+                        ? 'var(--green-900)'
+                        : 'var(--text-secondary)',
+                  cursor: 'pointer',
+                  padding: '7px 13px',
+                }}
+                onClick={() => handleNav('dashboard')}
+              >
+                {user.verificationStatus === 'verified' ? (
+                  <VerifiedBadge
+                    size={15}
+                    variant={user.sellerStatus === 'verified' ? 'seller' : 'buyer'}
+                  />
+                ) : (
+                  <User size={14} />
+                )}
+                <span>{user.name.split(' ')[0]} · Dashboard</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm desktop-only"
+                onClick={logout}
+                aria-label="Sign out"
+              >
+                <LogOut size={15} /> Logout
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm desktop-only"
+              onClick={() => handleNav('login')}
+            >
+              <LogIn size={15} /> Login
+            </button>
+          )}
 
           <button
             type="button"
@@ -135,27 +126,43 @@ export function Navbar() {
               key={item.route}
               type="button"
               className={`nav-link ${route === item.route ? 'active' : ''}`}
-              style={{ width: '100%', justifyContent: 'space-between' }}
+              style={{ width: '100%', justifyContent: 'flex-start' }}
               onClick={() => handleNav(item.route)}
             >
-              <span>{item.label}</span>
-              {item.route === 'admin' && pendingVerificationCount + openDisputeCount > 0 && (
-                <span className="nav-count">
-                  {pendingVerificationCount + openDisputeCount}
-                </span>
-              )}
+              {item.label}
             </button>
           ))}
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            style={{ marginTop: 8 }}
-            onClick={() => handleNav('verify')}
-          >
-            {user.verificationStatus === 'verified'
-              ? 'View Verified Profile'
-              : 'Start Live Camera Verification'}
-          </button>
+
+          {isAuthenticated ? (
+            <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => handleNav('dashboard')}
+              >
+                Open {user.role.toUpperCase()} Dashboard
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  logout()
+                  setMenuOpen(false)
+                }}
+              >
+                <LogOut size={15} /> Sign Out
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              style={{ marginTop: 8 }}
+              onClick={() => handleNav('login')}
+            >
+              <LogIn size={15} /> Login / Register
+            </button>
+          )}
         </div>
       )}
     </header>

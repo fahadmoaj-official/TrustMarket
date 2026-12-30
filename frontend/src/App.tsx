@@ -3,14 +3,16 @@ import { Footer } from './components/Footer'
 import { Navbar } from './components/Navbar'
 import { AppProvider } from './context/AppContext'
 import { useApp } from './context/useApp'
-import { AdminPage } from './pages/AdminPage'
+import { AdminDashboard } from './pages/AdminDashboard'
 import { DisputesPage } from './pages/DisputesPage'
 import { HomePage } from './pages/HomePage'
+import { LoginPage } from './pages/LoginPage'
 import { MarketplacePage } from './pages/MarketplacePage'
+import { UserDashboard } from './pages/UserDashboard'
 import { VerifyPage } from './pages/VerifyPage'
 
 function AppShell() {
-  const { route, toast } = useApp()
+  const { route, toast, isAuthenticated, user } = useApp()
 
   return (
     <div style={{ minHeight: '100svh', display: 'flex', flexDirection: 'column', background: '#fff' }}>
@@ -20,9 +22,17 @@ function AppShell() {
         {route === 'marketplace' && <MarketplacePage />}
         {route === 'verify' && <VerifyPage />}
         {route === 'disputes' && <DisputesPage />}
-        {route === 'admin' && <AdminPage />}
+        {route === 'login' && <LoginPage />}
+        {route === 'dashboard' &&
+          (!isAuthenticated ? (
+            <LoginPage />
+          ) : user.role === 'admin' ? (
+            <AdminDashboard />
+          ) : (
+            <UserDashboard />
+          ))}
       </main>
-      <Footer />
+      {route !== 'dashboard' && <Footer />}
 
       {toast && (
         <div className="toast" role="status" aria-live="polite">

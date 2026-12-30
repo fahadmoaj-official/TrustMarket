@@ -3,7 +3,10 @@ export type NavRoute =
   | 'marketplace'
   | 'verify'
   | 'disputes'
-  | 'admin'
+  | 'login'
+  | 'dashboard'
+
+export type AccountRole = 'admin' | 'buyer' | 'seller' | 'client'
 
 export type VerificationStatus =
   | 'unverified'
@@ -20,14 +23,23 @@ export interface UserProfile {
   email: string
   phone: string
   city: string
+  role: AccountRole
+  password?: string
+  onlineNow?: boolean
+  accountState?: 'active' | 'suspended'
   nidMasked: string
   verificationStatus: VerificationStatus
   sellerStatus: SellerStatus
   shopName?: string
   shopCategory?: string
   pickupAddress?: string
+  tradeLicense?: string
+  tinNumber?: string
   verifiedAt?: string
   joinedAt: string
+  totalOrders?: number
+  totalSpentOrEarned?: number
+  lastActive?: string
 }
 
 export interface ProductReview {
@@ -58,6 +70,7 @@ export interface Product {
   deliveryDays: string
   specs: string[]
   reviews: ProductReview[]
+  active?: boolean
 }
 
 export type OrderStatus =
@@ -150,6 +163,8 @@ export interface VerificationSubmission {
   requestType: 'identity' | 'seller_shop'
   shopName?: string
   shopCategory?: string
+  tradeLicense?: string
+  tinNumber?: string
   status: 'pending' | 'approved' | 'rejected'
   submittedAt: string
   slaHours: string
@@ -161,6 +176,6 @@ export interface AuditLog {
   actor: string
   action: string
   target: string
-  category: 'verification' | 'escrow' | 'dispute' | 'security'
+  category: 'verification' | 'escrow' | 'dispute' | 'security' | 'auth'
   timestamp: string
 }

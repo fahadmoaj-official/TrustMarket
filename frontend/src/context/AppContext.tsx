@@ -1,10 +1,6 @@
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
-  useCallback,
-  useEffect,
-  useState,
-  type ReactNode,
-} from 'react'
-import {
+  DEMO_ACCOUNTS,
   INITIAL_USER,
   SEED_AUDIT_LOGS,
   SEED_DISPUTES,
@@ -13,6 +9,7 @@ import {
   SEED_VERIFICATIONS,
 } from '../data/seed'
 import type {
+  AccountRole,
   AuditLog,
   DisputeEvidence,
   DisputeReport,
@@ -20,6 +17,7 @@ import type {
   NavRoute,
   Order,
   Product,
+  UserProfile,
   VerificationSubmission,
 } from '../types'
 import {
@@ -29,25 +27,34 @@ import {
   type SubmitSellerShopPayload,
 } from './useApp'
 
-const STORAGE_KEY = 'trustmarket_state_v1'
+const STORAGE_KEY = 'trustmarket_state_v2'
 
-function loadState(): AppState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) {
-      return JSON.parse(raw) as AppState
-    }
-  } catch {
-    // ignore storage errors
-  }
+function defaultState(): AppState {
   return {
+    isAuthenticated: false,
     user: INITIAL_USER,
-    products: SEED_PRODUCTS,
+    accounts: DEMO_ACCOUNTS,
+    products: SEED_PRODUCTS.map((p) => ({ ...p, active: true })),
     orders: SEED_ORDERS,
     disputes: SEED_DISPUTES,
     verifications: SEED_VERIFICATIONS,
     auditLogs: SEED_AUDIT_LOGS,
   }
+}
+
+function loadState(): AppState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<AppState>
+      if (parsed.accounts && parsed.products && parsed.orders) {
+        return { ...defaultState(), ...parsed }
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return defaultState()
 }
 
 function nowLabel(): string {
@@ -69,7 +76,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
     } catch {
-      // ignore quota errors if webcam previews are large
+      // ignore storage quota limits
     }
   }, [state])
 
@@ -87,6 +94,116 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setRoute(next)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [])
+
+  const login = useCallback(
+    (email: string, password: string) => {
+      const normalized = email.trim().toLowerCase()
+      const match = state.accounts.find(
+        (acc) => acc.email.toLowerCase() === normalized,
+      )
+      if (!match) {
+        return { ok: false, error: 'Account not found. Try one of the quick demo logins below.' }
+      }
+      if ((match.password ?? '') !== password.trim()) {
+        return { ok: false, error: 'Incorrect password. Use the quick demo button to autofill.' }
+      }
+      if (match.accountState === 'suspended') {
+        return { ok: false, error: 'This account has been suspended by an administrator.' }
+      }
+      const updatedUser: UserProfile = {
+        ...match,
+        onlineNow: true,
+        lastActive: 'Online now',
+      }
+      const log: AuditLog = {
+        id: `LOG-${Math.floor(1000 + Math.random() * 8999)}`,
+        actor: match.name,
+        action: `Signed into ${match.role.toUpperCase()} portal`,
+        target: match.id,
+        category: 'auth',
+        timestamp: nowLabel(),
+      }
+      setState((prev) => ({
+        ...prev,
+        isAuthenticated: true,
+        user: updatedUser,
+        accounts: prev.accounts.map((a) => (a.id === match.id ? updatedUser : a)),
+        auditLogs: [log, ...prev.auditLogs],
+      }))
+      showToast(`Welcome back, ${match.name} (${match.role.toUpperCase()})!`)
+      setRoute('dashboard')
+      return { ok: true, role: match.role as AccountRole }
+    },
+    [state.accounts, showToast],
+  )
+
+  const registerAccount = useCallback(
+    (payload: {
+      name: string
+      email: string
+      phone: string
+      city: string
+      password: string
+      role: 'client' | 'buyer' | 'seller'
+    }) => {
+      const normalized = payload.email.trim().toLowerCase()
+      if (state.accounts.some((a) => a.email.toLowerCase() === normalized)) {
+        return { ok: false, error: 'An account with this email already exists.' }
+      }
+      const id = `USR-${Math.floor(1000 + Math.random() * 8999)}`
+      const newAccount: UserProfile = {
+        id,
+        name: payload.name.trim(),
+        email: normalized,
+        phone: payload.phone.trim(),
+        city: payload.city,
+        role: payload.role,
+        password: payload.password,
+        onlineNow: true,
+        accountState: 'active',
+        nidMasked: 'Not submitted',
+        verificationStatus: 'unverified',
+        sellerStatus: 'none',
+        joinedAt: nowLabel(),
+        totalOrders: 0,
+        totalSpentOrEarned: 0,
+        lastActive: 'Online now',
+      }
+      const log: AuditLog = {
+        id: `LOG-${Math.floor(1000 + Math.random() * 8999)}`,
+        actor: newAccount.name,
+        action: `Registered new ${payload.role} account (unverified)`,
+        target: id,
+        category: 'auth',
+        timestamp: nowLabel(),
+      }
+      setState((prev) => ({
+        ...prev,
+        isAuthenticated: true,
+        user: newAccount,
+        accounts: [newAccount, ...prev.accounts],
+        auditLogs: [log, ...prev.auditLogs],
+      }))
+      showToast(`Account created! Complete live identity verification to unlock transactions.`)
+      setRoute('dashboard')
+      return { ok: true }
+    },
+    [state.accounts, showToast],
+  )
+
+  const logout = useCallback(() => {
+    const leavingId = state.user.id
+    setState((prev) => ({
+      ...prev,
+      isAuthenticated: false,
+      user: INITIAL_USER,
+      accounts: prev.accounts.map((a) =>
+        a.id === leavingId ? { ...a, onlineNow: false, lastActive: 'Just left' } : a,
+      ),
+    }))
+    setRoute('home')
+    showToast('Signed out safely.')
+  }, [state.user.id, showToast])
 
   const submitIdentityVerification = useCallback(
     (payload: SubmitIdentityPayload) => {
@@ -124,9 +241,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         category: 'verification',
         timestamp: nowLabel(),
       }
-      setState((prev) => ({
-        ...prev,
-        user: {
+      setState((prev) => {
+        const updatedUser: UserProfile = {
           ...prev.user,
           name: payload.name,
           email: payload.email,
@@ -134,10 +250,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
           city: payload.city,
           nidMasked: masked,
           verificationStatus: 'pending',
-        },
-        verifications: [submission, ...prev.verifications],
-        auditLogs: [log, ...prev.auditLogs],
-      }))
+        }
+        return {
+          ...prev,
+          user: updatedUser,
+          accounts: prev.accounts.map((a) => (a.id === prev.user.id ? updatedUser : a)),
+          verifications: [submission, ...prev.verifications],
+          auditLogs: [log, ...prev.auditLogs],
+        }
+      })
       showToast('Identity verification submitted (24–48h review window).')
       return id
     },
@@ -158,11 +279,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
         nidFrontCaptured: true,
         nidBackCaptured: true,
         selfieCaptured: true,
-        livenessChecks: ['Existing NID Verified', 'Shop Location Declared', 'Anti-Fraud Pledge'],
+        livenessChecks: [
+          'Existing NID Verified',
+          'Shop Location Declared',
+          payload.tradeLicense ? 'Trade License Provided' : 'Micro-Seller Pledge',
+        ],
         matchScore: 99.0,
         requestType: 'seller_shop',
         shopName: payload.shopName,
         shopCategory: payload.shopCategory,
+        tradeLicense: payload.tradeLicense,
+        tinNumber: payload.tinNumber,
         status: 'pending',
         submittedAt: nowLabel(),
         slaHours: '12–24h SLA',
@@ -175,18 +302,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
         category: 'verification',
         timestamp: nowLabel(),
       }
-      setState((prev) => ({
-        ...prev,
-        user: {
+      setState((prev) => {
+        const updatedUser: UserProfile = {
           ...prev.user,
           sellerStatus: 'pending',
           shopName: payload.shopName,
           shopCategory: payload.shopCategory,
           pickupAddress: payload.pickupAddress,
-        },
-        verifications: [submission, ...prev.verifications],
-        auditLogs: [log, ...prev.auditLogs],
-      }))
+          tradeLicense: payload.tradeLicense,
+          tinNumber: payload.tinNumber,
+        }
+        return {
+          ...prev,
+          user: updatedUser,
+          accounts: prev.accounts.map((a) => (a.id === prev.user.id ? updatedUser : a)),
+          verifications: [submission, ...prev.verifications],
+          auditLogs: [log, ...prev.auditLogs],
+        }
+      })
       showToast(`Seller shop request for "${payload.shopName}" sent to admin review.`)
       return id
     },
@@ -198,10 +331,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setState((prev) => {
         const target = prev.verifications.find((v) => v.id === id)
         if (!target) return prev
-        const isCurrentUser = target.userId === prev.user.id
         const log: AuditLog = {
           id: `LOG-${Math.floor(1000 + Math.random() * 8999)}`,
-          actor: 'Admin Console',
+          actor: prev.user.role === 'admin' ? prev.user.name : 'Admin Console',
           action:
             target.requestType === 'seller_shop'
               ? `Approved Verified Seller storefront "${target.shopName}"`
@@ -210,23 +342,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
           category: 'verification',
           timestamp: nowLabel(),
         }
+        const patchUser = (u: UserProfile): UserProfile => {
+          if (u.id !== target.userId) return u
+          return {
+            ...u,
+            verificationStatus: 'verified',
+            verifiedAt: u.verifiedAt ?? nowLabel(),
+            role:
+              target.requestType === 'seller_shop'
+                ? 'seller'
+                : u.role === 'client'
+                  ? 'buyer'
+                  : u.role,
+            sellerStatus:
+              target.requestType === 'seller_shop' ? 'verified' : u.sellerStatus,
+          }
+        }
         return {
           ...prev,
-          user: isCurrentUser
-            ? {
-                ...prev.user,
-                verificationStatus: 'verified',
-                verifiedAt: prev.user.verifiedAt ?? nowLabel(),
-                sellerStatus:
-                  target.requestType === 'seller_shop'
-                    ? 'verified'
-                    : prev.user.sellerStatus,
-              }
-            : prev.user,
+          user: patchUser(prev.user),
+          accounts: prev.accounts.map(patchUser),
           verifications: prev.verifications.map((v) =>
-            v.id === id
-              ? { ...v, status: 'approved', slaHours: 'Approved just now' }
-              : v,
+            v.id === id ? { ...v, status: 'approved', slaHours: 'Approved just now' } : v,
           ),
           auditLogs: [log, ...prev.auditLogs],
         }
@@ -241,34 +378,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setState((prev) => {
         const target = prev.verifications.find((v) => v.id === id)
         if (!target) return prev
-        const isCurrentUser = target.userId === prev.user.id
         const log: AuditLog = {
           id: `LOG-${Math.floor(1000 + Math.random() * 8999)}`,
-          actor: 'Admin Console',
+          actor: prev.user.role === 'admin' ? prev.user.name : 'Admin Console',
           action: `Rejected verification ${id}: ${note}`,
           target: id,
           category: 'verification',
           timestamp: nowLabel(),
         }
+        const patchUser = (u: UserProfile): UserProfile => {
+          if (u.id !== target.userId) return u
+          return {
+            ...u,
+            verificationStatus:
+              target.requestType === 'identity' ? 'rejected' : u.verificationStatus,
+            sellerStatus: target.requestType === 'seller_shop' ? 'none' : u.sellerStatus,
+          }
+        }
         return {
           ...prev,
-          user: isCurrentUser
-            ? {
-                ...prev.user,
-                verificationStatus:
-                  target.requestType === 'identity'
-                    ? 'rejected'
-                    : prev.user.verificationStatus,
-                sellerStatus:
-                  target.requestType === 'seller_shop'
-                    ? 'none'
-                    : prev.user.sellerStatus,
-              }
-            : prev.user,
+          user: patchUser(prev.user),
+          accounts: prev.accounts.map(patchUser),
           verifications: prev.verifications.map((v) =>
-            v.id === id
-              ? { ...v, status: 'rejected', adminNote: note, slaHours: 'Rejected' }
-              : v,
+            v.id === id ? { ...v, status: 'rejected', adminNote: note, slaHours: 'Rejected' } : v,
           ),
           auditLogs: [log, ...prev.auditLogs],
         }
@@ -278,8 +410,49 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [showToast],
   )
 
+  const toggleSuspendAccount = useCallback(
+    (userId: string) => {
+      setState((prev) => {
+        const target = prev.accounts.find((a) => a.id === userId)
+        if (!target || target.role === 'admin') return prev
+        const nextState = target.accountState === 'suspended' ? 'active' : 'suspended'
+        const log: AuditLog = {
+          id: `LOG-${Math.floor(1000 + Math.random() * 8999)}`,
+          actor: prev.user.name,
+          action:
+            nextState === 'suspended'
+              ? `Suspended account ${target.name} (${target.role})`
+              : `Reactivated account ${target.name} (${target.role})`,
+          target: target.id,
+          category: 'security',
+          timestamp: nowLabel(),
+        }
+        return {
+          ...prev,
+          accounts: prev.accounts.map((a) =>
+            a.id === userId
+              ? {
+                  ...a,
+                  accountState: nextState,
+                  onlineNow: nextState === 'suspended' ? false : a.onlineNow,
+                }
+              : a,
+          ),
+          auditLogs: [log, ...prev.auditLogs],
+        }
+      })
+      showToast('Account status updated and logged.')
+    },
+    [showToast],
+  )
+
   const placeEscrowOrder = useCallback(
     (product: Product, quantity: number) => {
+      if (!state.isAuthenticated) {
+        showToast('Please sign in first to place an order.')
+        setRoute('login')
+        return null
+      }
       if (state.user.verificationStatus !== 'verified') {
         showToast('Verify your identity first to place escrow-protected orders.')
         return null
@@ -333,7 +506,48 @@ export function AppProvider({ children }: { children: ReactNode }) {
       showToast(`Order ${id} created — payment safely held in TrustMarket Escrow!`)
       return order
     },
-    [state.user, showToast],
+    [state.isAuthenticated, state.user, showToast],
+  )
+
+  const sellerShipOrder = useCallback(
+    (orderId: string, courierName: string, trackingCode: string) => {
+      setState((prev) => {
+        const order = prev.orders.find((o) => o.id === orderId)
+        if (!order) return prev
+        const log: AuditLog = {
+          id: `LOG-${Math.floor(1000 + Math.random() * 8999)}`,
+          actor: prev.user.name,
+          action: `Dispatched ${orderId} via ${courierName} (${trackingCode})`,
+          target: order.transactionId,
+          category: 'escrow',
+          timestamp: nowLabel(),
+        }
+        return {
+          ...prev,
+          orders: prev.orders.map((o) =>
+            o.id === orderId
+              ? {
+                  ...o,
+                  status: 'shipped',
+                  courierName,
+                  trackingCode,
+                  updatedAt: nowLabel(),
+                  timeline: [
+                    { ...o.timeline[0], done: true, active: false },
+                    { label: 'Seller Notified & Parcel Packed', time: nowLabel(), done: true },
+                    { label: `Shipped via ${courierName}`, time: trackingCode, done: true, active: true },
+                    { label: 'Buyer 48h Inspection Window', time: 'Starts on delivery', done: false },
+                    { label: 'Escrow Payment Release to Seller', time: 'Awaiting Confirmation', done: false },
+                  ],
+                }
+              : o,
+          ),
+          auditLogs: [log, ...prev.auditLogs],
+        }
+      })
+      showToast(`Order ${orderId} marked as shipped! Buyer notified with tracking.`)
+    },
+    [showToast],
   )
 
   const advanceOrderToInspection = useCallback(
@@ -349,7 +563,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
                 inspectionDeadlineHours: 48,
                 timeline: [
                   { ...o.timeline[0], done: true, active: false },
-                  { label: 'Seller Notified & Verified Dispatch', time: 'Simulated now', done: true },
+                  { label: 'Seller Notified & Verified Dispatch', time: 'Completed', done: true },
                   { label: 'Parcel Delivered via Verified Courier', time: nowLabel(), done: true },
                   { label: 'Buyer 48h Inspection Window Active', time: '48h remaining', done: false, active: true },
                   { label: 'Escrow Payment Release to Seller', time: 'Awaiting Confirmation', done: false },
@@ -358,7 +572,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             : o,
         ),
       }))
-      showToast('Delivery simulated! Your 48-hour buyer inspection slot is now open.')
+      showToast('Delivery confirmed! Buyer 48-hour inspection slot is now open.')
     },
     [showToast],
   )
@@ -418,7 +632,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         productTitle: order?.productTitle ?? 'Marketplace Transaction',
         amount: order?.totalAmount ?? 0,
         reporterName: state.user.name,
-        reporterRole: 'Buyer',
+        reporterRole: state.user.role === 'seller' ? 'Seller' : 'Buyer',
         againstName: order?.sellerName ?? 'Seller Account',
         reason: payload.reason,
         description: payload.description,
@@ -445,7 +659,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }))
       showToast(`Dispute ${id} filed. Escrow funds are frozen pending admin investigation.`)
     },
-    [state.orders, state.user.name, showToast],
+    [state.orders, state.user, showToast],
   )
 
   const resolveDispute = useCallback(
@@ -459,7 +673,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (!target) return prev
         const log: AuditLog = {
           id: `LOG-${Math.floor(1000 + Math.random() * 8999)}`,
-          actor: 'Admin Console',
+          actor: prev.user.name,
           action: `Resolved ${id} with action: ${resolution.replace('_', ' ')}`,
           target: target.orderId,
           category: 'dispute',
@@ -515,6 +729,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         deliveryDays: payload.deliveryDays,
         specs: ['Verified Seller Shop', 'Escrow Protected', '48h Inspection Slot'],
         reviews: [],
+        active: true,
       }
       const log: AuditLog = {
         id: `LOG-${Math.floor(1000 + Math.random() * 8999)}`,
@@ -534,17 +749,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [state.user, showToast],
   )
 
+  const updateSellerProduct = useCallback(
+    (id: string, patch: Partial<Pick<Product, 'price' | 'stock' | 'active'>>) => {
+      setState((prev) => ({
+        ...prev,
+        products: prev.products.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+      }))
+      showToast('Product listing updated.')
+    },
+    [showToast],
+  )
+
+  const deleteSellerProduct = useCallback(
+    (id: string) => {
+      setState((prev) => ({
+        ...prev,
+        products: prev.products.filter((p) => p.id !== id),
+      }))
+      showToast('Product removed from marketplace.')
+    },
+    [showToast],
+  )
+
   const resetDemoState = useCallback(() => {
     localStorage.removeItem(STORAGE_KEY)
-    setState({
-      user: INITIAL_USER,
-      products: SEED_PRODUCTS,
-      orders: SEED_ORDERS,
-      disputes: SEED_DISPUTES,
-      verifications: SEED_VERIFICATIONS,
-      auditLogs: SEED_AUDIT_LOGS,
-    })
-    showToast('Demo state reset to fresh unverified visitor.')
+    setState(defaultState())
+    setRoute('home')
+    showToast('Demo state reset cleanly.')
   }, [showToast])
 
   const pendingVerificationCount = state.verifications.filter(
@@ -553,6 +784,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const openDisputeCount = state.disputes.filter(
     (d) => d.status !== 'resolved',
   ).length
+  const activeUserCount = state.accounts.filter((a) => a.onlineNow).length
 
   return (
     <AppContext.Provider
@@ -562,19 +794,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
         navigate,
         toast,
         showToast,
+        login,
+        registerAccount,
+        logout,
         submitIdentityVerification,
         submitSellerShopRequest,
         approveVerification,
         rejectVerification,
+        toggleSuspendAccount,
         placeEscrowOrder,
+        sellerShipOrder,
         advanceOrderToInspection,
         confirmOrderDelivery,
         submitDispute,
         resolveDispute,
         addSellerProduct,
+        updateSellerProduct,
+        deleteSellerProduct,
         resetDemoState,
         pendingVerificationCount,
         openDisputeCount,
+        activeUserCount,
       }}
     >
       {children}

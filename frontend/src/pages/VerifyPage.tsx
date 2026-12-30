@@ -840,9 +840,9 @@ export function VerifyPage() {
                   <button
                     type="button"
                     className="btn btn-gold"
-                    onClick={() => navigate('admin')}
+                    onClick={() => navigate('login')}
                   >
-                    Hackathon Demo: Approve in Admin Console →
+                    Demo: Sign In as Admin to Approve →
                   </button>
                 )}
                 <button
@@ -915,8 +915,8 @@ export function VerifyPage() {
                     <span style={{ fontSize: '0.9rem', color: 'var(--gold-700)' }}>
                       Shop verification for <strong>{user.shopName}</strong> is pending admin approval.
                     </span>
-                    <button type="button" className="btn btn-gold btn-sm" onClick={() => navigate('admin')}>
-                      Demo: Approve Shop in Admin →
+                    <button type="button" className="btn btn-gold btn-sm" onClick={() => navigate('login')}>
+                      Demo: Sign In as Admin to Approve →
                     </button>
                   </div>
                 ) : (

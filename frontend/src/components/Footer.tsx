@@ -69,7 +69,7 @@ export function Footer() {
             <span className="footer-link" style={{ cursor: 'default' }}>AES-256 Encrypted NID Vault</span>
             <span className="footer-link" style={{ cursor: 'default' }}>Restricted Admin Access</span>
             <span className="footer-link" style={{ cursor: 'default' }}>Immutable Audit Logs</span>
-            <button type="button" className="footer-link" onClick={() => navigate('admin')}>Admin Oversight Console</button>
+            <button type="button" className="footer-link" onClick={() => navigate('login')}>Sign In / Portal Access</button>
           </div>
         </div>
 

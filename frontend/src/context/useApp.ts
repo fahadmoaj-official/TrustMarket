@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react'
 import type {
+  AccountRole,
   AuditLog,
   DisputeEvidence,
   DisputeReport,
@@ -12,7 +13,9 @@ import type {
 } from '../types'
 
 export interface AppState {
+  isAuthenticated: boolean
   user: UserProfile
+  accounts: UserProfile[]
   products: Product[]
   orders: Order[]
   disputes: DisputeReport[]
@@ -36,6 +39,8 @@ export interface SubmitSellerShopPayload {
   shopName: string
   shopCategory: string
   pickupAddress: string
+  tradeLicense?: string
+  tinNumber?: string
 }
 
 export interface AppContextValue extends AppState {
@@ -43,11 +48,23 @@ export interface AppContextValue extends AppState {
   navigate: (route: NavRoute) => void
   toast: string | null
   showToast: (msg: string) => void
+  login: (email: string, password: string) => { ok: boolean; error?: string; role?: AccountRole }
+  registerAccount: (payload: {
+    name: string
+    email: string
+    phone: string
+    city: string
+    password: string
+    role: 'client' | 'buyer' | 'seller'
+  }) => { ok: boolean; error?: string }
+  logout: () => void
   submitIdentityVerification: (payload: SubmitIdentityPayload) => string
   submitSellerShopRequest: (payload: SubmitSellerShopPayload) => string
   approveVerification: (id: string) => void
   rejectVerification: (id: string, note: string) => void
+  toggleSuspendAccount: (userId: string) => void
   placeEscrowOrder: (product: Product, quantity: number) => Order | null
+  sellerShipOrder: (orderId: string, courierName: string, trackingCode: string) => void
   advanceOrderToInspection: (orderId: string) => void
   confirmOrderDelivery: (orderId: string) => void
   submitDispute: (payload: {
@@ -70,9 +87,12 @@ export interface AppContextValue extends AppState {
     deliveryDays: string
     image: string
   }) => void
+  updateSellerProduct: (id: string, patch: Partial<Pick<Product, 'price' | 'stock' | 'active'>>) => void
+  deleteSellerProduct: (id: string) => void
   resetDemoState: () => void
   pendingVerificationCount: number
   openDisputeCount: number
+  activeUserCount: number
 }
 
 export const AppContext = createContext<AppContextValue | null>(null)

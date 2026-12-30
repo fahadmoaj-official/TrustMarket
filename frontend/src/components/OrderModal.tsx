@@ -211,7 +211,7 @@ export function OrderModal({ product, onClose, onOrderCreated }: OrderModalProps
                   className="btn btn-gold btn-sm"
                   onClick={() => {
                     onClose()
-                    navigate(user.verificationStatus === 'pending' ? 'admin' : 'verify')
+                    navigate(user.verificationStatus === 'pending' ? 'dashboard' : 'verify')
                   }}
                 >
                   {user.verificationStatus === 'pending'
