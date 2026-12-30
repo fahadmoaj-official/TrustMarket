@@ -11,6 +11,9 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react'
+import { useState } from 'react'
+import { HeroSectionOne } from '../components/heroes/HeroSectionOne'
+import { HeroSectionThree } from '../components/heroes/HeroSectionThree'
 import { HeroSectionTwo } from '../components/heroes/HeroSectionTwo'
 import { VerifiedBadge } from '../components/VerifiedBadge'
 import { useApp } from '../context/useApp'
@@ -18,12 +21,43 @@ import { formatBDT } from '../data/seed'
 
 export function HomePage() {
   const { navigate, products, isAuthenticated } = useApp()
+  const [heroVariant, setHeroVariant] = useState<'ui1' | 'ui2' | 'ui3'>('ui3')
   const featured = products.slice(0, 4)
 
   return (
     <div>
-      {/* Full-Width Animated Supply-Chain Hero (HeroSectionOne is saved in components/heroes/HeroSectionOne.tsx) */}
-      <HeroSectionTwo />
+      {/* Active Hero Section (Default: UI 3 — Human Escrow Scene; UI 1 & UI 2 preserved!) */}
+      {heroVariant === 'ui1' && <HeroSectionOne />}
+      {heroVariant === 'ui2' && <HeroSectionTwo />}
+      {heroVariant === 'ui3' && <HeroSectionThree />}
+
+      {/* Compact Saved Hero Switcher so you can switch back to UI 1 or UI 2 anytime */}
+      <div className="hero-ui-switcher" aria-label="Switch saved hero designs">
+        <div className="hero-ui-switcher-inner">
+          <span className="hero-ui-switcher-label">Hero Design:</span>
+          <button
+            type="button"
+            className={`hero-ui-btn ${heroVariant === 'ui1' ? 'active' : ''}`}
+            onClick={() => setHeroVariant('ui1')}
+          >
+            UI 1 · Classic
+          </button>
+          <button
+            type="button"
+            className={`hero-ui-btn ${heroVariant === 'ui2' ? 'active' : ''}`}
+            onClick={() => setHeroVariant('ui2')}
+          >
+            UI 2 · Supply Truck
+          </button>
+          <button
+            type="button"
+            className={`hero-ui-btn ${heroVariant === 'ui3' ? 'active' : ''}`}
+            onClick={() => setHeroVariant('ui3')}
+          >
+            UI 3 · People &amp; Cash
+          </button>
+        </div>
+      </div>
 
       {/* Scroll-Reveal Spotlight: #1 Fraud-Free Platform in Bangladesh */}
       <section id="bd-first" className="bd-spotlight">
