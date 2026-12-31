@@ -211,6 +211,8 @@ router.get(
             const canSeeDelivery = isAdmin || isSeller || Boolean(r.deliveryRevealedAt);
             return {
                 ...r,
+                hasSellerSelfie: Boolean(r.sellerSelfieUrl),
+                hasBuyerSelfie: Boolean(r.buyerSelfieUrl),
                 sellerSelfieUrl: isAdmin ? r.sellerSelfieUrl : null,
                 buyerSelfieUrl: isAdmin ? r.buyerSelfieUrl : null,
                 deliveryNote: canSeeDelivery ? r.deliveryNote : null,
@@ -266,8 +268,10 @@ router.get(
             throw new AppError(httpStatus.FORBIDDEN, "This room is locked and private.");
         }
 
-        // Hide deal-time selfies from non-admins!
+        // Hide deal-time selfies from non-admins, but expose booleans so UI knows selfie was captured!
         const sanitizeSelfies = {
+            hasSellerSelfie: Boolean(room.sellerSelfieUrl),
+            hasBuyerSelfie: Boolean(room.buyerSelfieUrl),
             sellerSelfieUrl: isAdmin ? room.sellerSelfieUrl : null,
             buyerSelfieUrl: isAdmin ? room.buyerSelfieUrl : null,
         };
@@ -305,6 +309,9 @@ router.post(
         if (!room) throw new AppError(httpStatus.NOT_FOUND, "Room not found.");
         if (room.sellerId === req.user!.userId) {
             throw new AppError(httpStatus.BAD_REQUEST, "Seller cannot enter as Buyer.");
+        }
+        if (room.buyerId && room.buyerId !== req.user!.userId) {
+            throw new AppError(httpStatus.FORBIDDEN, "Another buyer has already entered this deal room.");
         }
         const updated = await prisma.dealRoom.update({
             where: { id: room.id },

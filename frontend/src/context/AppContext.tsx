@@ -237,6 +237,8 @@ function mapBackendRoom(raw: Record<string, unknown>, existing?: DealRoom): Deal
       : existing?.validUntilMs,
     sellerSelfie: raw.sellerSelfieUrl ? String(raw.sellerSelfieUrl) : undefined,
     buyerSelfie: raw.buyerSelfieUrl ? String(raw.buyerSelfieUrl) : undefined,
+    hasSellerSelfie: Boolean(raw.hasSellerSelfie ?? raw.sellerSelfieUrl ?? existing?.hasSellerSelfie),
+    hasBuyerSelfie: Boolean(raw.hasBuyerSelfie ?? raw.buyerSelfieUrl ?? existing?.hasBuyerSelfie),
     sellerSelfieAt: raw.sellerSelfieAt ? fmtDate(raw.sellerSelfieAt) : undefined,
     buyerSelfieAt: raw.buyerSelfieAt ? fmtDate(raw.buyerSelfieAt) : undefined,
     paymentMethod:
@@ -911,13 +913,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const saveBuyerEntrySelfie = useCallback(
     async (roomId: string, selfieDataUrl: string) => {
       const dbId = resolveRoomKey(roomId)
+      // Optimistically unlock the room UI immediately so the Buyer is NEVER blocked
+      // while the image uploads in the background!
+      setState((prev) => ({
+        ...prev,
+        rooms: prev.rooms.map((r) =>
+          r.id === roomId
+            ? {
+                ...r,
+                buyerId: r.buyerId ?? prev.user.id,
+                buyerName: r.buyerName ?? prev.user.name,
+                buyerVerified: prev.user.verificationStatus === 'verified',
+                hasBuyerSelfie: true,
+              }
+            : r,
+        ),
+      }))
       const res = await api.rooms.entrySelfie(dbId, selfieDataUrl)
       if (!res.ok) {
         sonnerToast.error(res.message || 'Could not save entry selfie.')
         return
       }
-      await reloadRoom(roomId)
       sonnerToast.success('Entry selfie saved (Admin only).')
+      void reloadRoom(roomId)
     },
     [resolveRoomKey, reloadRoom],
   )

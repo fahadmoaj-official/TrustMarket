@@ -154,8 +154,34 @@ export function DealRoomPage() {
   const isSeller = isAuthenticated && user.id === room.sellerId
   const isAdmin = isAuthenticated && user.role === 'admin'
   const isBuyer = isAuthenticated && user.id === room.buyerId
+  const alreadyClaimedByAnotherBuyer =
+    isAuthenticated && !isSeller && !isAdmin && Boolean(room.buyerId && room.buyerId !== user.id)
+
+  if (alreadyClaimedByAnotherBuyer) {
+    return (
+      <section className="section">
+        <div className="container" style={{ maxWidth: 560, textAlign: 'center' }}>
+          <div className="card card-pad" style={{ display: 'grid', gap: 14, justifyItems: 'center', padding: '40px 26px' }}>
+            <div className="icon-box" style={{ background: 'var(--danger-50)', borderColor: '#fecaca', color: 'var(--danger-600)', width: 56, height: 56, borderRadius: 16, margin: 0 }}>
+              <Lock size={26} />
+            </div>
+            <h1 style={{ fontSize: '1.45rem' }}>Room Already Claimed</h1>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem' }}>
+              Another verified buyer has already entered Deal Room <strong className="mono">{room.id}</strong>.
+            </p>
+            <button type="button" className="btn btn-secondary" onClick={() => navigate('rooms')}>Back to Rooms</button>
+          </div>
+        </div>
+      </section>
+    )
+  }
+
   const needsBuyerEntrySelfie =
-    isAuthenticated && !isSeller && !isAdmin && !room.buyerSelfie && room.status === 'proposal_draft'
+    isAuthenticated &&
+    !isSeller &&
+    !isAdmin &&
+    !(room.hasBuyerSelfie || room.buyerSelfie) &&
+    room.status === 'proposal_draft'
 
   // REQUIREMENT 1: Buyer MUST capture private selfie BEFORE seeing ANY deal details!
   if (needsBuyerEntrySelfie) {

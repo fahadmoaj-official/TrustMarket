@@ -1,4 +1,4 @@
-import { CheckCircle2, CreditCard, ShieldCheck, Smartphone, X } from 'lucide-react'
+import { CheckCircle2, CreditCard, Loader2, ShieldCheck, Smartphone, X } from 'lucide-react'
 import { useState } from 'react'
 import { formatBDT } from '../data/seed'
 
@@ -6,7 +6,7 @@ interface TrustPayModalProps {
   amount: number
   roomTitle: string
   onClose: () => void
-  onSuccess: (method: 'bKash' | 'SSLCommerz', paymentRef: string) => void
+  onSuccess: (method: 'bKash' | 'SSLCommerz', paymentRef: string) => void | Promise<unknown>
 }
 
 export function TrustPayModal({ amount, roomTitle, onClose, onSuccess }: TrustPayModalProps) {
@@ -18,6 +18,7 @@ export function TrustPayModal({ amount, roomTitle, onClose, onSuccess }: TrustPa
   const [cardExp, setCardExp] = useState('')
   const [cardCvv, setCardCvv] = useState('')
   const [refId, setRefId] = useState('')
+  const [confirming, setConfirming] = useState(false)
 
   const fillSample = () => {
     if (method === 'bKash') {
@@ -43,9 +44,14 @@ export function TrustPayModal({ amount, roomTitle, onClose, onSuccess }: TrustPa
     }, 1150)
   }
 
-  const finish = () => {
-    onSuccess(method, refId)
-    onClose()
+  const finish = async () => {
+    setConfirming(true)
+    try {
+      await onSuccess(method, refId)
+      onClose()
+    } finally {
+      setConfirming(false)
+    }
   }
 
   return (
@@ -208,8 +214,9 @@ export function TrustPayModal({ amount, roomTitle, onClose, onSuccess }: TrustPa
                 <strong>{formatBDT(amount)}</strong> is safely held in TrustPay Shield. The seller has not been paid yet — they will send your item now.
               </p>
               <span className="pill pill-green mono">Ref: {refId}</span>
-              <button type="button" className="btn btn-primary btn-lg" style={{ width: '100%', marginTop: 6 }} onClick={finish}>
-                Back to Deal Room ✓
+              <button type="button" className="btn btn-primary btn-lg" disabled={confirming} style={{ width: '100%', marginTop: 6 }} onClick={() => void finish()}>
+                {confirming && <Loader2 size={16} className="spin-icon" />}
+                {confirming ? 'Saving Payment...' : 'Back to Deal Room ✓'}
               </button>
             </div>
           )}

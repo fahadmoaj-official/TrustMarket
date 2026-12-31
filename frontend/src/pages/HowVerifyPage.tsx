@@ -43,7 +43,7 @@ export function HowVerifyPage() {
             <div className="card card-pad">
               <strong style={{ fontSize: '1rem', display: 'block', marginBottom: 6 }}>3-Strike Protection</strong>
               <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
-                Strike 1 shows Yellow warning, Strike 2 shows Red warning, and Strike 3 flags permanent account freeze.
+                Strike 1 shows Yellow warning, Strike 2 shows Orange warning, and Strike 3 turns Deep Red (permanent freeze recommended).
               </p>
             </div>
             <div className="card card-pad">

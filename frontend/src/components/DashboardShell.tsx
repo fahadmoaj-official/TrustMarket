@@ -1,4 +1,4 @@
-import { LogOut, Menu, X } from 'lucide-react'
+import { Loader2, LogOut, Menu, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useApp } from '../context/useApp'
 import { VerifiedBadge } from './VerifiedBadge'
@@ -31,6 +31,16 @@ export function DashboardShell({
 }: DashboardShellProps) {
   const { user, logout, navigate } = useApp()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
+
+  const handleLogout = async () => {
+    setSigningOut(true)
+    try {
+      await logout()
+    } finally {
+      setSigningOut(false)
+    }
+  }
 
   const handleSelect = (id: string) => {
     onSelect(id)
@@ -118,11 +128,12 @@ export function DashboardShell({
           <button
             type="button"
             className="dash-nav-item danger"
-            onClick={logout}
+            disabled={signingOut}
+            onClick={() => void handleLogout()}
           >
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-              <LogOut size={16} />
-              Sign Out
+              {signingOut ? <Loader2 size={16} className="spin-icon" /> : <LogOut size={16} />}
+              {signingOut ? 'Signing Out...' : 'Sign Out'}
             </span>
           </button>
         </div>

@@ -153,6 +153,8 @@ export interface DealRoom {
   validUntilMs?: number // epoch ms after which claims are logically blocked
   sellerSelfie?: string
   buyerSelfie?: string
+  hasSellerSelfie?: boolean
+  hasBuyerSelfie?: boolean
   sellerSelfieAt?: string
   buyerSelfieAt?: string
   paymentMethod?: 'bKash' | 'SSLCommerz'

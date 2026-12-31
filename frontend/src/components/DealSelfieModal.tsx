@@ -1,39 +1,39 @@
-import { Camera, Lock, ShieldCheck, X } from 'lucide-react'
+import { Camera, Loader2, Lock, ShieldCheck, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 interface DealSelfieModalProps {
   role: 'seller' | 'buyer'
   userName: string
   onCancel: () => void
-  onCaptured: (dataUrl: string) => void
+  onCaptured: (dataUrl: string) => void | Promise<unknown>
 }
 
 function makeFallbackSelfie(role: 'seller' | 'buyer', name: string): string {
   const c = document.createElement('canvas')
-  c.width = 400
-  c.height = 300
+  c.width = 320
+  c.height = 240
   const ctx = c.getContext('2d')
   if (!ctx) return ''
-  const g = ctx.createLinearGradient(0, 0, 400, 300)
+  const g = ctx.createLinearGradient(0, 0, 320, 240)
   g.addColorStop(0, '#064E3B')
   g.addColorStop(1, '#047857')
   ctx.fillStyle = g
-  ctx.fillRect(0, 0, 400, 300)
+  ctx.fillRect(0, 0, 320, 240)
   ctx.strokeStyle = '#34D399'
   ctx.lineWidth = 4
-  ctx.strokeRect(14, 14, 372, 272)
+  ctx.strokeRect(12, 12, 296, 216)
   ctx.beginPath()
-  ctx.arc(200, 120, 50, 0, Math.PI * 2)
+  ctx.arc(160, 96, 38, 0, Math.PI * 2)
   ctx.fillStyle = 'rgba(209,250,229,0.28)'
   ctx.fill()
   ctx.fillStyle = '#FFFFFF'
-  ctx.font = 'bold 18px system-ui, sans-serif'
+  ctx.font = 'bold 15px system-ui, sans-serif'
   ctx.textAlign = 'center'
-  ctx.fillText(`PRIVATE ${role.toUpperCase()} SELFIE`, 200, 212)
-  ctx.font = '13px monospace'
+  ctx.fillText(`PRIVATE ${role.toUpperCase()} SELFIE`, 160, 170)
+  ctx.font = '11px monospace'
   ctx.fillStyle = '#A7F3D0'
-  ctx.fillText(`${name.toUpperCase()} · ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`, 200, 242)
-  return c.toDataURL('image/png')
+  ctx.fillText(`${name.toUpperCase()} · ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`, 160, 196)
+  return c.toDataURL('image/jpeg', 0.65)
 }
 
 export function DealSelfieModal({ role, userName, onCancel, onCaptured }: DealSelfieModalProps) {
@@ -41,6 +41,7 @@ export function DealSelfieModal({ role, userName, onCancel, onCaptured }: DealSe
   const streamRef = useRef<MediaStream | null>(null)
   const [live, setLive] = useState(false)
   const [ready, setReady] = useState(false)
+  const [saving, setSaving] = useState(false)
 
   const stop = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop())
@@ -84,38 +85,44 @@ export function DealSelfieModal({ role, userName, onCancel, onCaptured }: DealSe
   }, [stop])
 
   const takePhoto = () => {
+    if (saving) return
+    setSaving(true)
     let dataUrl = ''
     if (live && videoRef.current && videoRef.current.videoWidth > 0) {
       const v = videoRef.current
       const c = document.createElement('canvas')
-      c.width = 400
-      c.height = Math.round((v.videoHeight / v.videoWidth) * 400) || 300
+      c.width = 320
+      c.height = Math.round((v.videoHeight / v.videoWidth) * 320) || 240
       const ctx = c.getContext('2d')
       if (ctx) {
         ctx.translate(c.width, 0)
         ctx.scale(-1, 1)
         ctx.drawImage(v, 0, 0, c.width, c.height)
-        dataUrl = c.toDataURL('image/jpeg', 0.72)
+        dataUrl = c.toDataURL('image/jpeg', 0.62)
       }
     }
     if (!dataUrl) dataUrl = makeFallbackSelfie(role, userName)
     stop()
-    onCaptured(dataUrl)
+    // Brief visual feedback so user sees loading state, then immediately advance
+    // while any server/Cloudinary upload completes cleanly in the background.
+    window.setTimeout(() => {
+      void onCaptured(dataUrl)
+    }, 150)
   }
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={onCancel}>
+    <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={saving ? undefined : onCancel}>
       <div className="modal-panel" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <ShieldCheck size={22} color="var(--green-700)" />
             <h2 style={{ fontSize: '1.15rem' }}>Private Deal Selfie</h2>
           </div>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}><X size={18} /></button>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={saving} onClick={onCancel}><X size={18} /></button>
         </div>
 
         <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: 12 }}>
-          For safety, take a quick selfie before {role === 'seller' ? 'creating this deal' : 'locking this deal'}.{' '}
+          For safety, take a quick selfie before {role === 'seller' ? 'creating this deal' : 'entering this deal'}.{' '}
           <strong>Nobody else can see this photo</strong> — only Admin in case of fraud or police report.
         </p>
 
@@ -140,10 +147,11 @@ export function DealSelfieModal({ role, userName, onCancel, onCaptured }: DealSe
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onCancel}>Cancel</button>
-          <button type="button" className="btn btn-primary" disabled={!ready} onClick={takePhoto}>
-            <Camera size={16} /> Take Private Selfie &amp; Continue
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-secondary btn-sm" disabled={saving} onClick={onCancel}>Cancel</button>
+          <button type="button" className="btn btn-primary" disabled={!ready || saving} onClick={takePhoto}>
+            {saving ? <Loader2 size={16} className="spin-icon" /> : <Camera size={16} />}
+            {saving ? 'Saving & Continuing...' : 'Save & Continue'}
           </button>
         </div>
       </div>

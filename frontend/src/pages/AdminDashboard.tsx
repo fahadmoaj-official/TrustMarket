@@ -220,7 +220,7 @@ export function AdminDashboard() {
                   <td className="mono"><strong>{r.id}</strong></td>
                   <td>{CATEGORY_TEMPLATES[r.category].shortName}</td>
                   <td>{r.title}</td>
-                  <td style={{ fontSize: '0.76rem' }}>{r.sellerSelfie ? 'S✓ ' : 'S— '}{r.buyerSelfie ? 'B✓' : 'B—'}</td>
+                  <td style={{ fontSize: '0.76rem' }}>{r.hasSellerSelfie || r.sellerSelfie ? 'S✓ ' : 'S— '}{r.hasBuyerSelfie || r.buyerSelfie ? 'B✓' : 'B—'}</td>
                   <td><strong>{formatBDT(r.price)}</strong></td>
                   <td><span className="pill pill-green">{r.status.replace('_', ' ')}</span></td>
                 </tr>

@@ -67,7 +67,10 @@ export function CreateRoomModal({ onClose, stayInDashboard = false }: CreateRoom
       value: fieldValues[f.key]?.trim() || 'Confirmed inside room',
       maskedUntilLocked: f.maskedUntilLocked,
     }))
-    const created = await createDealRoom(
+    // Immediately close selfie modal & return to main form / background save
+    setPendingSelfie(false)
+    onClose()
+    void createDealRoom(
       {
         category,
         title: title.trim(),
@@ -80,8 +83,6 @@ export function CreateRoomModal({ onClose, stayInDashboard = false }: CreateRoom
       },
       !stayInDashboard,
     )
-    setPendingSelfie(false)
-    if (created) onClose()
   }
 
   if (pendingSelfie) {

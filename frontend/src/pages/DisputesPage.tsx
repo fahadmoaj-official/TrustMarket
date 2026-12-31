@@ -30,7 +30,7 @@ const DISPUTE_ANIM_STEPS = [
   {
     id: 3,
     title: '4. Fair Strike or Freeze',
-    desc: '1st Strike (Yellow) → 2nd Strike (Red) → 3rd Strike recommends Permanent Account Freeze.',
+    desc: '1st Strike (Yellow) → 2nd Strike (Orange) → 3rd Strike (Deep Red / Permanent Freeze Rec.).',
     x: 1030,
     badge: 'DECISION ✓',
     color: '#064E3B',
@@ -112,14 +112,14 @@ export function DisputesPage() {
               Account turns yellow with a visible warning badge and lower reliability score.
             </p>
           </div>
-          <div className="card card-pad strike-card-red">
-            <strong>2nd Strike — Red Critical</strong>
+          <div className="card card-pad strike-card-orange">
+            <strong>2nd Strike — Orange Serious</strong>
             <p style={{ fontSize: '0.83rem', color: 'var(--text-secondary)', marginTop: 4 }}>
-              Account turns red. Buyers are strongly warned before locking any deal.
+              Account turns orange. Buyers are strongly warned before locking any deal.
             </p>
           </div>
-          <div className="card card-pad" style={{ borderColor: '#0f172a', background: '#f8fafc' }}>
-            <strong>3rd Strike — Freeze Recommended</strong>
+          <div className="card card-pad strike-card-red">
+            <strong>3rd Strike — Deep Red (Freeze Rec.)</strong>
             <p style={{ fontSize: '0.83rem', color: 'var(--text-secondary)', marginTop: 4 }}>
               Admin receives a recommendation to permanently freeze the account &amp; hold all deals.
             </p>

@@ -2,6 +2,7 @@ import {
   Camera,
   CheckCircle2,
   CreditCard,
+  Loader2,
   Lock,
   RefreshCcw,
   ScanFace,
@@ -13,6 +14,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { StatusPill, VerifiedBadge } from '../components/VerifiedBadge'
 import { useApp } from '../context/useApp'
+import { useActionBusy } from '../hooks/useActionBusy'
 
 type VerifyStep = 'profile' | 'nid_front' | 'nid_back' | 'face' | 'done'
 
@@ -71,6 +73,7 @@ export function VerifyPage() {
   const [currentShotIdx, setCurrentShotIdx] = useState(0)
   const [autoRunning, setAutoRunning] = useState(false)
   const [submittedId, setSubmittedId] = useState('')
+  const { isBusy, run } = useActionBusy()
 
   const stopCamera = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop())
@@ -133,8 +136,8 @@ export function VerifyPage() {
     if (cameraMode === 'live' && videoRef.current && videoRef.current.videoWidth > 0) {
       const v = videoRef.current
       const c = document.createElement('canvas')
-      c.width = 480
-      c.height = Math.round((v.videoHeight / v.videoWidth) * 480) || 300
+      c.width = 400
+      c.height = Math.round((v.videoHeight / v.videoWidth) * 400) || 250
       const ctx = c.getContext('2d')
       if (ctx) {
         if (step === 'face') {
@@ -142,7 +145,7 @@ export function VerifyPage() {
           ctx.scale(-1, 1)
         }
         ctx.drawImage(v, 0, 0, c.width, c.height)
-        return c.toDataURL('image/jpeg', 0.72)
+        return c.toDataURL('image/jpeg', 0.62)
       }
     }
     return buildSimImage(fallbackTitle, `${name || 'USER'} · ${nidNumber || 'LIVE'}`)
@@ -186,23 +189,25 @@ export function VerifyPage() {
   }
 
   const handleFinalSubmit = async () => {
-    const id = await submitIdentityVerification({
-      name: name.trim(),
-      email: email.trim(),
-      phone: phone.trim(),
-      city,
-      nidNumber: nidNumber.trim(),
-      nidFrontPreview,
-      nidBackPreview,
-      selfiePreview: faceShots.center,
-      faceLeftPreview: faceShots.left,
-      faceRightPreview: faceShots.right,
-      livenessChecks: ['Center Look & Blink', 'Left Angle', 'Right Angle'],
+    await run('submit', async () => {
+      const id = await submitIdentityVerification({
+        name: name.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        city,
+        nidNumber: nidNumber.trim(),
+        nidFrontPreview,
+        nidBackPreview,
+        selfiePreview: faceShots.center,
+        faceLeftPreview: faceShots.left,
+        faceRightPreview: faceShots.right,
+        livenessChecks: ['Center Look & Blink', 'Left Angle', 'Right Angle'],
+      })
+      if (id) {
+        setSubmittedId(id)
+        setStep('done')
+      }
     })
-    if (id) {
-      setSubmittedId(id)
-      setStep('done')
-    }
   }
 
   return (
@@ -347,8 +352,9 @@ export function VerifyPage() {
                   <button type="button" className="btn btn-secondary" onClick={() => setFaceShots({})}>
                     <RefreshCcw size={15} /> Retake Photos
                   </button>
-                  <button type="button" className="btn btn-primary btn-lg" onClick={handleFinalSubmit}>
-                    <ShieldCheck size={17} /> Complete &amp; Submit (24–48h)
+                  <button type="button" className="btn btn-primary btn-lg" disabled={isBusy('submit')} onClick={() => void handleFinalSubmit()}>
+                    {isBusy('submit') ? <Loader2 size={17} className="spin-icon" /> : <ShieldCheck size={17} />}
+                    {isBusy('submit') ? 'Submitting e-KYC...' : 'Complete & Submit (24–48h)'}
                   </button>
                 </div>
               </div>
@@ -430,7 +436,10 @@ export function VerifyPage() {
                 </button>
               )}
               <button type="button" className="btn btn-primary" onClick={() => navigate('rooms')}>Open Deal Rooms</button>
-              <button type="button" className="btn btn-secondary" onClick={() => { void resetDemoState(); setStep('profile') }}>Refresh Status</button>
+              <button type="button" className="btn btn-secondary" disabled={isBusy('refresh')} onClick={() => void run('refresh', async () => { await resetDemoState(); setStep('profile') })}>
+                {isBusy('refresh') && <Loader2 size={15} className="spin-icon" />}
+                {isBusy('refresh') ? 'Refreshing...' : 'Refresh Status'}
+              </button>
             </div>
           </div>
         )}
