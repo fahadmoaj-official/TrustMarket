@@ -66,6 +66,31 @@ const register = async (payload: IRegisterPayload) => {
 
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) {
+        if (!existing.emailVerified) {
+            const otp = generateOtp6();
+            const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+            const updatedUser = await prisma.user.update({
+                where: { id: existing.id },
+                data: {
+                    name,
+                    phone,
+                    city,
+                    emailOtp: otp,
+                    emailOtpExpiresAt: otpExpiresAt,
+                },
+                omit: { password: true, emailOtp: true },
+            });
+            const mailResult = await sendOtpEmail({ to: email, name: updatedUser.name, otp });
+            return {
+                user: updatedUser,
+                requiresEmailVerification: true,
+                emailSent: mailResult.delivered,
+                emailProvider: mailResult.provider,
+                emailError: mailResult.error,
+                devOtp:
+                    !mailResult.delivered && config.node_env !== "production" ? otp : undefined,
+            };
+        }
         throw new AppError(httpStatus.CONFLICT, "An account with this email already exists.");
     }
 
@@ -121,8 +146,10 @@ const register = async (payload: IRegisterPayload) => {
         user,
         requiresEmailVerification: true,
         emailSent: mailResult.delivered,
+        emailProvider: mailResult.provider,
+        emailError: mailResult.error,
         devOtp:
-            mailResult.previewMode && config.node_env !== "production" ? otp : undefined,
+            !mailResult.delivered && config.node_env !== "production" ? otp : undefined,
     };
 };
 
@@ -204,8 +231,10 @@ const resendEmailOtp = async (emailRaw: string) => {
     return {
         alreadyVerified: false,
         emailSent: mailResult.delivered,
+        emailProvider: mailResult.provider,
+        emailError: mailResult.error,
         devOtp:
-            mailResult.previewMode && config.node_env !== "production" ? otp : undefined,
+            !mailResult.delivered && config.node_env !== "production" ? otp : undefined,
     };
 };
 

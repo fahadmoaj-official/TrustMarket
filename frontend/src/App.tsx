@@ -1,4 +1,4 @@
-import { CheckCircle2 } from 'lucide-react'
+import { Toaster } from 'sonner'
 import { Footer } from './components/Footer'
 import { Navbar } from './components/Navbar'
 import { AppProvider } from './context/AppContext'
@@ -15,7 +15,7 @@ import { UserDashboard } from './pages/UserDashboard'
 import { VerifyPage } from './pages/VerifyPage'
 
 function AppShell() {
-  const { route, toast, isAuthenticated, user } = useApp()
+  const { route, isAuthenticated, user } = useApp()
 
   return (
     <div style={{ minHeight: '100svh', display: 'flex', flexDirection: 'column', background: '#fff' }}>
@@ -39,13 +39,7 @@ function AppShell() {
           ))}
       </main>
       {route !== 'dashboard' && <Footer />}
-
-      {toast && (
-        <div className="toast" role="status" aria-live="polite">
-          <CheckCircle2 size={18} color="#34D399" style={{ flexShrink: 0 }} />
-          <span>{toast}</span>
-        </div>
-      )}
+      <Toaster position="top-right" richColors closeButton expand={false} duration={4200} />
     </div>
   )
 }

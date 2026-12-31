@@ -22,4 +22,7 @@ export default {
     smtp_user: process.env.SMTP_USER || "",
     smtp_pass: process.env.SMTP_PASS || "",
     smtp_from: process.env.SMTP_FROM || '"TrustMarket" <no-reply@trustmarket.bd>',
+    resend_api_key: (process.env.RESEND_API_KEY || "").trim(),
+    brevo_api_key: (process.env.BREVO_API_KEY || "").trim(),
+    email_from: (process.env.EMAIL_FROM || process.env.SMTP_FROM || "TrustMarket <onboarding@resend.dev>").trim(),
 }

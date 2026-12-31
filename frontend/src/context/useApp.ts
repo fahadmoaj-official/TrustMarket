@@ -52,6 +52,8 @@ export interface CreateRoomPayload {
   sellerSelfie?: string
 }
 
+export type ToastType = 'success' | 'error' | 'warning' | 'info'
+
 export interface AppContextValue extends AppState {
   route: NavRoute
   setLang: (lang: Lang) => void
@@ -60,7 +62,7 @@ export interface AppContextValue extends AppState {
   openRoom: (roomId: string) => { ok: boolean; error?: string }
   joinRoomByCode: (code: string) => { ok: boolean; error?: string }
   toast: string | null
-  showToast: (msg: string) => void
+  showToast: (msg: string, type?: ToastType) => void
   login: (email: string, password: string) => { ok: boolean; error?: string }
   registerAccount: (payload: {
     name: string

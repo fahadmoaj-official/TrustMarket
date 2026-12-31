@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { toast as sonnerToast } from 'sonner'
 import type { Lang } from '../data/i18n'
 import {
   DEMO_ACCOUNTS,
@@ -27,10 +28,11 @@ import {
   type AppState,
   type CreateRoomPayload,
   type SubmitIdentityPayload,
+  type ToastType,
 } from './useApp'
 
-const STORAGE_KEY = 'trustmarket_tx_layer_v5'
-const CHANNEL_NAME = 'trustmarket_live_sync_v5'
+const STORAGE_KEY = 'trustmarket_tx_layer_v6'
+const CHANNEL_NAME = 'trustmarket_live_sync_v6'
 
 function defaultState(): AppState {
   return {
@@ -103,6 +105,7 @@ function mapBackendUser(raw: Record<string, unknown>, fallback?: UserProfile): U
     phone: String(raw.phone || fallback?.phone || ''),
     city: String(raw.city || fallback?.city || 'Dhaka'),
     role: roleStr === 'admin' ? 'admin' : 'user',
+    password: fallback?.password,
     onlineNow: Boolean(raw.onlineNow ?? true),
     accountState: aState,
     strikes: Number(raw.strikes ?? fallback?.strikes ?? 0),
@@ -137,7 +140,7 @@ function isRoomLockedPrivate(room: DealRoom): boolean {
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppState>(loadState)
   const [route, setRoute] = useState<NavRoute>('home')
-  const [toast, setToast] = useState<string | null>(null)
+  const [toast] = useState<string | null>(null)
   const channelRef = useRef<BroadcastChannel | null>(null)
   const applyingRemoteRef = useRef(false)
 
@@ -153,11 +156,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const pubRes = await api.users.search('')
       if (active && pubRes.ok && Array.isArray(pubRes.data) && pubRes.data.length > 0) {
         setState((prev) => {
+          const seenEmails = new Set<string>()
           const merged = pubRes.data!.map((u) => {
-            const existing = prev.accounts.find((a) => a.email === u.email || a.id === u.id)
+            const emailLower = String(u.email || '').toLowerCase()
+            if (emailLower) seenEmails.add(emailLower)
+            const existing = prev.accounts.find(
+              (a) => a.email.toLowerCase() === emailLower || a.id === u.id,
+            )
             return mapBackendUser(u, existing)
           })
-          return { ...prev, accounts: merged.length ? merged : prev.accounts }
+          // Keep local demo accounts not returned by public search (e.g. Admin)
+          const preserved = prev.accounts.filter(
+            (a) => !seenEmails.has(a.email.toLowerCase()),
+          )
+          return { ...prev, accounts: [...preserved, ...merged] }
         })
       }
 
@@ -303,13 +315,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     })
   }, [state])
 
-  const showToast = useCallback((msg: string) => setToast(msg), [])
-
-  useEffect(() => {
-    if (!toast) return
-    const timer = window.setTimeout(() => setToast(null), 3800)
-    return () => window.clearTimeout(timer)
-  }, [toast])
+  const showToast = useCallback((msg: string, type?: ToastType) => {
+    if (type) {
+      sonnerToast[type](msg)
+      return
+    }
+    const lower = msg.toLowerCase()
+    if (/(frozen|wrong|incorrect|invalid|failed|not found|rejected|error|blocked|expired|closed permanently|cannot)/.test(lower)) {
+      sonnerToast.error(msg)
+    } else if (/(please log in|only the buyer|complete e-kyc|strike|warning|locked)/.test(lower)) {
+      sonnerToast.warning(msg)
+    } else {
+      sonnerToast.success(msg)
+    }
+  }, [])
 
   const setLang = useCallback((lang: Lang) => setState((prev) => ({ ...prev, lang })), [])
 
@@ -377,12 +396,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (email: string, password: string) => {
       const norm = email.trim().toLowerCase()
       const match = state.accounts.find((a) => a.email.toLowerCase() === norm)
-      if (!match) return { ok: false, error: 'Account not found. Click a quick demo login below.' }
+      if (!match) {
+        const error = 'Account not found. Click a quick demo login below.'
+        sonnerToast.error(error)
+        return { ok: false, error }
+      }
       if (match.password && match.password !== password.trim()) {
-        return { ok: false, error: 'Wrong password.' }
+        const error = 'Wrong password.'
+        sonnerToast.error(error)
+        return { ok: false, error }
       }
       if (match.accountState === 'frozen') {
-        return { ok: false, error: 'This account is frozen by Admin.' }
+        const error = 'This account is frozen by Admin.'
+        sonnerToast.error(error)
+        return { ok: false, error }
       }
 
       // Optimistic login + live JWT Access/Refresh Token exchange in background!

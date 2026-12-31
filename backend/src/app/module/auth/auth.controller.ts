@@ -18,7 +18,9 @@ const register = catchAsync(async (req: Request, res: Response) => {
     sendResponse(res, {
         statusCode: httpStatus.CREATED,
         success: true,
-        message: "6-digit verification code sent to your email. Please verify to enter your account.",
+        message: result.emailSent
+            ? "Account created! A 6-digit verification code was sent to your email."
+            : result.emailError || "Account created, but email delivery failed on server.",
         data: result,
     });
 });
@@ -45,7 +47,9 @@ const resendOtp = catchAsync(async (req: Request, res: Response) => {
         success: true,
         message: result.alreadyVerified
             ? "Email is already verified."
-            : "A new 6-digit verification code has been sent.",
+            : result.emailSent
+                ? "A new 6-digit verification code has been sent."
+                : result.emailError || "Could not deliver OTP email from server.",
         data: result,
     });
 });

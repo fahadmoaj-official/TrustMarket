@@ -15,6 +15,7 @@ import { NotificationRoutes } from './app/module/notification/notification.route
 import { RoomRoutes } from './app/module/room/room.route'
 import { UserRoutes } from './app/module/user/user.route'
 import { VerificationRoutes } from './app/module/verification/verification.route'
+import { getEmailProviderStatus } from './app/utils/email'
 
 const app: Application = express()
 
@@ -70,10 +71,13 @@ app.use(cookieParser())
 app.get('/api/v1/health', async (_req: Request, res: Response) => {
     try {
         await prisma.$queryRaw`SELECT 1`
+        const emailStatus = getEmailProviderStatus()
         res.status(httpStatus.OK).json({
             success: true,
             status: 'connected',
             database: 'connected',
+            emailProvider: emailStatus.provider,
+            emailConfigured: emailStatus.configured,
             service: 'TrustMarket API v1',
             allowedOrigins: Array.from(allowedOrigins),
             timestamp: new Date().toISOString(),
