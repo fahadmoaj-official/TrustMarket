@@ -1,0 +1,48 @@
+### TrustMarket Backend API Test File (Use with VS Code REST Client extension)
+@baseUrl = http://localhost:5050
+@origin = https://trustmarketbd.netlify.app
+
+### 1. Health Check (Database + CORS Allowed Origins)
+GET {{baseUrl}}/api/v1/health
+Origin: {{origin}}
+
+### 2. List Open Deal Rooms
+GET {{baseUrl}}/api/v1/rooms/open
+Origin: {{origin}}
+
+### 3. Search Public User Profiles
+GET {{baseUrl}}/api/v1/users/search?q=rafiq
+Origin: {{origin}}
+
+### 4. Register User (Sends Real 6-Digit Gmail OTP!)
+POST {{baseUrl}}/api/v1/auth/register
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "name": "Test User",
+  "email": "moajfahad@gmail.com",
+  "phone": "01711223344",
+  "city": "Dhaka",
+  "password": "password123"
+}
+
+### 5. Verify Email OTP
+POST {{baseUrl}}/api/v1/auth/verify-email
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "email": "moajfahad@gmail.com",
+  "otp": "123456"
+}
+
+### 6. Admin Login
+POST {{baseUrl}}/api/v1/auth/login
+Origin: {{origin}}
+Content-Type: application/json
+
+{
+  "email": "admin@trustmarket.bd",
+  "password": "admin123"
+}

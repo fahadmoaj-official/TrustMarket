@@ -81,14 +81,15 @@ export async function sendOtpEmail(params: {
     const html = buildOtpEmailHtml(params.name, params.otp);
     const subject = `${params.otp} is your TrustMarket verification code`;
 
-    if (config.smtp_host && config.smtp_user && config.smtp_pass) {
+    const cleanPass = config.smtp_pass.replace(/\s+/g, "");
+    if (config.smtp_host && config.smtp_user && cleanPass) {
         const transporter = nodemailer.createTransport({
             host: config.smtp_host,
             port: config.smtp_port,
             secure: config.smtp_secure,
             auth: {
-                user: config.smtp_user,
-                pass: config.smtp_pass,
+                user: config.smtp_user.trim(),
+                pass: cleanPass,
             },
         });
 
@@ -100,6 +101,7 @@ export async function sendOtpEmail(params: {
             html,
         });
 
+        console.log(`[TrustMarket Mailer] ✅ Real OTP email delivered to ${params.to}`);
         return { delivered: true, previewMode: false };
     }
 

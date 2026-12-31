@@ -41,7 +41,29 @@ function signTokens(user: {
 }
 
 const register = async (payload: IRegisterPayload) => {
-    const email = payload.email.trim().toLowerCase();
+    const name = String(payload.name || "").trim();
+    const email = String(payload.email || "").trim().toLowerCase();
+    const phone = String(payload.phone || "").trim();
+    const password = String(payload.password || "");
+    const city = String(payload.city || "").trim() || "Dhaka";
+
+    if (name.length < 2) {
+        throw new AppError(httpStatus.BAD_REQUEST, "Full name must be at least 2 characters.");
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        throw new AppError(httpStatus.BAD_REQUEST, "Please enter a valid email address.");
+    }
+    const digitsOnly = phone.replace(/\D/g, "");
+    if (digitsOnly.length < 10 || digitsOnly.length > 15) {
+        throw new AppError(
+            httpStatus.BAD_REQUEST,
+            "Please enter a valid phone number (10–15 digits).",
+        );
+    }
+    if (password.length < 6) {
+        throw new AppError(httpStatus.BAD_REQUEST, "Password must be at least 6 characters.");
+    }
+
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) {
         throw new AppError(httpStatus.CONFLICT, "An account with this email already exists.");
@@ -65,15 +87,15 @@ const register = async (payload: IRegisterPayload) => {
 
     const user = await prisma.user.create({
         data: {
-            name: payload.name.trim(),
+            name,
             username,
             email,
             emailVerified: false,
             emailOtp: otp,
             emailOtpExpiresAt: otpExpiresAt,
             password: hashedPassword,
-            phone: payload.phone.trim(),
-            city: payload.city || "Dhaka",
+            phone,
+            city,
             role: Role.USER,
             verificationStatus: VerificationStatus.UNVERIFIED,
             accountState: AccountState.ACTIVE,

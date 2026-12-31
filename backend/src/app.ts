@@ -21,14 +21,41 @@ const app: Application = express()
 app.set('trust proxy', 1)
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }))
 
+// Build normalized CORS allowlist (handles trailing slashes automatically)
+const normalizeOrigin = (url: string) => url.trim().replace(/\/+$/, '')
+
+const defaultAllowedOrigins = [
+    'https://trustmarketbd.netlify.app',
+    'http://localhost:5174',
+    'http://localhost:5173',
+    'http://127.0.0.1:5174',
+    'http://127.0.0.1:5173',
+]
+
+const envOrigins = [
+    config.frontend_url || '',
+    ...(process.env.ALLOWED_ORIGINS || '').split(','),
+]
+    .map(normalizeOrigin)
+    .filter(Boolean)
+
+const allowedOrigins = new Set([
+    ...defaultAllowedOrigins.map(normalizeOrigin),
+    ...envOrigins,
+])
+
 app.use(
     cors({
-        origin: [
-            config.frontend_url || 'http://localhost:5174',
-            'http://localhost:5173',
-            'http://127.0.0.1:5174',
-            'http://127.0.0.1:5173',
-        ],
+        origin: (origin, callback) => {
+            // Allow curl / Postman / server-to-server requests with no Origin header
+            if (!origin) return callback(null, true)
+            const clean = normalizeOrigin(origin)
+            // Allow exact matches + Netlify deploy preview subdomains
+            if (allowedOrigins.has(clean) || /^https:\/\/[a-z0-9-]+--trustmarketbd\.netlify\.app$/i.test(clean)) {
+                return callback(null, true)
+            }
+            return callback(new Error(`CORS blocked for origin: ${origin}`))
+        },
         credentials: true,
         methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
         allowedHeaders: ['Content-Type', 'Authorization'],
@@ -39,7 +66,7 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }))
 app.use(express.json({ limit: '10mb' }))
 app.use(cookieParser())
 
-// Public health check (unthrottled for live frontend indicator)
+// Public health check (used by Render & Frontend live API indicator)
 app.get('/api/v1/health', async (_req: Request, res: Response) => {
     try {
         await prisma.$queryRaw`SELECT 1`
@@ -48,6 +75,7 @@ app.get('/api/v1/health', async (_req: Request, res: Response) => {
             status: 'connected',
             database: 'connected',
             service: 'TrustMarket API v1',
+            allowedOrigins: Array.from(allowedOrigins),
             timestamp: new Date().toISOString(),
         })
     } catch {
@@ -61,7 +89,7 @@ app.get('/api/v1/health', async (_req: Request, res: Response) => {
     }
 })
 
-// Apply general rate limiter to all API routes
+// General rate limit for all API routes
 app.use('/api/v1', apiLimiter)
 
 // TrustMarket REST API v1
@@ -78,8 +106,8 @@ app.get('/', (_req: Request, res: Response) => {
         success: true,
         message: 'Welcome to TrustMarket Trusted Transaction Layer API',
         version: 'v1',
-        rateLimited: true,
-        cookies: 'httpOnly + sameSite=lax',
+        health: '/api/v1/health',
+        allowedOrigins: Array.from(allowedOrigins),
     })
 })
 

@@ -14,8 +14,7 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import { useApp } from '../context/useApp'
-
-const API_BASE = 'http://localhost:5050/api/v1'
+import { API_BASE } from '../lib/api'
 
 interface DemoPreset {
   label: string
@@ -66,14 +65,39 @@ export function LoginPage() {
     setError('')
 
     if (mode === 'login') {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+        setError('Please enter a valid email address.')
+        return
+      }
+      if (password.trim().length < 4) {
+        setError('Please enter your password.')
+        return
+      }
       const res = login(email, password)
       if (!res.ok) setError(res.error ?? 'Could not sign in.')
       return
     }
 
     if (mode === 'register') {
-      if (!regName.trim() || !email.trim() || password.length < 4) {
-        setError('Please enter your name, email, and password (min 4 characters).')
+      const phoneDigits = regPhone.replace(/\D/g, '')
+      if (regName.trim().length < 2) {
+        setError('Full name is required (at least 2 characters).')
+        return
+      }
+      if (!regCity.trim()) {
+        setError('Please enter your city.')
+        return
+      }
+      if (phoneDigits.length < 10 || phoneDigits.length > 15) {
+        setError('Please enter a valid phone number (e.g., 01711223344 — 10 to 15 digits).')
+        return
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+        setError('Please enter a valid email address.')
+        return
+      }
+      if (password.length < 6) {
+        setError('Password must be at least 6 characters long.')
         return
       }
       setLoading(true)
@@ -290,17 +314,17 @@ export function LoginPage() {
                   {mode === 'register' && (
                     <>
                       <div className="field">
-                        <label htmlFor="r-name">Full Name</label>
-                        <input id="r-name" className="input" value={regName} onChange={(e) => setRegName(e.target.value)} required />
+                        <label htmlFor="r-name">Full Name *</label>
+                        <input id="r-name" className="input" placeholder="e.g., Fahim Rahman" value={regName} onChange={(e) => setRegName(e.target.value)} minLength={2} required />
                       </div>
                       <div className="grid-2" style={{ gap: 10 }}>
                         <div className="field">
-                          <label htmlFor="r-phone">Phone</label>
-                          <input id="r-phone" className="input" value={regPhone} onChange={(e) => setRegPhone(e.target.value)} />
+                          <label htmlFor="r-phone">Phone Number *</label>
+                          <input id="r-phone" type="tel" className="input" placeholder="017XXXXXXXX" value={regPhone} onChange={(e) => setRegPhone(e.target.value)} required />
                         </div>
                         <div className="field">
-                          <label htmlFor="r-city">City</label>
-                          <input id="r-city" className="input" value={regCity} onChange={(e) => setRegCity(e.target.value)} />
+                          <label htmlFor="r-city">City *</label>
+                          <input id="r-city" className="input" placeholder="Dhaka" value={regCity} onChange={(e) => setRegCity(e.target.value)} required />
                         </div>
                       </div>
                     </>
