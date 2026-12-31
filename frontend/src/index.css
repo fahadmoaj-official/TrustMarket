@@ -3364,3 +3364,125 @@ html[data-lang='bn'] textarea {
     grid-template-columns: 1fr;
   }
 }
+
+/* =========================================================
+   3-Strike Colors, Notification Bell & Anti-Tamper Sealed Box
+   ========================================================= */
+.strike-card-yellow {
+  border-color: #f59e0b !important;
+  background: #fffbeb !important;
+  border-width: 2px !important;
+}
+
+.strike-card-red {
+  border-color: #dc2626 !important;
+  background: #fef2f2 !important;
+  border-width: 2px !important;
+}
+
+.strike-card-frozen {
+  border-color: #334155 !important;
+  background: #f1f5f9 !important;
+  border-width: 2px !important;
+  opacity: 0.85;
+}
+
+.notif-bell-btn {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: #ffffff;
+  color: var(--green-950);
+  display: grid;
+  place-items: center;
+  transition: background 140ms ease;
+}
+
+.notif-bell-btn:hover {
+  background: var(--green-50);
+}
+
+.notif-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 0.66rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+}
+
+.notif-dropdown {
+  position: absolute;
+  top: 44px;
+  right: 0;
+  width: 310px;
+  max-width: calc(100vw - 32px);
+  background: #ffffff;
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  z-index: 90;
+}
+
+.notif-item {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+
+.notif-item:hover {
+  background: var(--bg-soft);
+}
+
+.notif-item.unread {
+  background: var(--green-50);
+}
+
+.notif-item.is-warn {
+  background: #fef2f2;
+  border-left: 3px solid #dc2626;
+}
+
+/* Sealed Anti-Tamper Box (delivery text is NOT in DOM until revealed!) */
+.sealed-vault-box {
+  border-radius: 16px;
+  background: linear-gradient(145deg, #022c22 0%, #065f46 100%);
+  color: #ffffff;
+  padding: 32px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  box-shadow: var(--shadow-md);
+}
+
+.sealed-vault-box strong {
+  font-size: 1.08rem;
+}
+
+.sealed-vault-box p {
+  font-size: 0.84rem;
+  max-width: 420px;
+  color: rgba(209, 250, 229, 0.9);
+}
+
+.hvw-scan-beam {
+  animation: hvwSweep 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes hvwSweep {
+  from { transform: translateY(-20px); }
+  to { transform: translateY(38px); }
+}

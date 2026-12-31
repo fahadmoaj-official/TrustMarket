@@ -3,6 +3,8 @@ export type NavRoute =
   | 'rooms'
   | 'room'
   | 'disputes'
+  | 'how_verify'
+  | 'profiles'
   | 'verify'
   | 'login'
   | 'dashboard'
@@ -29,7 +31,7 @@ export interface ReviewItem {
 }
 
 export interface ReliabilityStats {
-  score: number // 0 - 100
+  score: number
   successfulSales: number
   successfulPurchases: number
   disputeCount: number
@@ -42,6 +44,7 @@ export interface ReliabilityStats {
 
 export interface UserProfile {
   id: string
+  username: string // e.g., rafiq, mehedi
   name: string
   email: string
   phone: string
@@ -49,7 +52,10 @@ export interface UserProfile {
   role: AccountRole
   password?: string
   onlineNow?: boolean
-  accountState?: 'active' | 'suspended'
+  accountState?: 'active' | 'frozen'
+  strikes: number // 0 = clean, 1 = yellow warning, 2 = red warning, 3 = recommended freeze
+  strikeReasons?: string[]
+  nidFull: string // Full unmasked NID stored strictly for Police/Cyber PDF & Admin
   nidMasked: string
   verificationStatus: VerificationStatus
   verifiedAt?: string
@@ -57,6 +63,18 @@ export interface UserProfile {
   lastActive?: string
   reliability: ReliabilityStats
   reviews: ReviewItem[]
+}
+
+export interface NotificationItem {
+  id: string
+  toUserId: string
+  fromName: string
+  type: 'invite' | 'warning' | 'system'
+  title: string
+  message: string
+  roomId?: string
+  read: boolean
+  createdAt: string
 }
 
 export interface ProposalField {
@@ -104,14 +122,15 @@ export type DealStatus =
   | 'completed'
   | 'disputed'
   | 'refunded'
+  | 'held'
 
 export interface DealRoom {
-  id: string // e.g., TM-TKT-204
+  id: string
   category: DealCategory
   title: string
   price: number
   deliveryWindow: string
-  providerName: string // Authorized payment provider
+  providerName: string
   status: DealStatus
   sellerId: string
   sellerName: string
@@ -124,10 +143,14 @@ export interface DealRoom {
   deliveryNote?: string
   deliveryProofFile?: string
   deliveryProofPreview?: string
-  deliveryRevealedAt?: number // epoch ms when Buyer clicked Reveal -> starts 6h countdown
-  inspectionWindowHours?: number // default 6 hours
-  sellerSelfie?: string // private deal-time photo (Admin & PDF only)
-  buyerSelfie?: string // private deal-time photo (Admin & PDF only)
+  deliveryRevealedAt?: number
+  inspectionWindowHours?: number
+  autoReleased?: boolean
+  closedReason?: string
+  durationDays: number // e.g., 3 days, 180 days (6 months)
+  validUntilMs?: number // epoch ms after which claims are logically blocked
+  sellerSelfie?: string
+  buyerSelfie?: string
   sellerSelfieAt?: string
   buyerSelfieAt?: string
   paymentMethod?: 'bKash' | 'SSLCommerz'
@@ -148,7 +171,9 @@ export type DisputeResolution =
   | 'pending'
   | 'refund_buyer'
   | 'release_seller'
-  | 'account_suspended'
+  | 'strike_seller'
+  | 'strike_buyer'
+  | 'account_frozen'
 
 export interface DisputeRecord {
   id: string
@@ -158,8 +183,11 @@ export interface DisputeRecord {
   amount: number
   reason: string
   description: string
+  buyerId: string
   buyerName: string
+  sellerId: string
   sellerName: string
+  autoReleasedDeal?: boolean
   buyerEvidence: EvidenceItem[]
   sellerEvidence: EvidenceItem[]
   status: DisputeStatus
@@ -200,6 +228,6 @@ export interface AuditLog {
   actor: string
   action: string
   target: string
-  category: 'escrow' | 'dispute' | 'verification' | 'room' | 'auth'
+  category: 'escrow' | 'dispute' | 'verification' | 'room' | 'auth' | 'security'
   timestamp: string
 }

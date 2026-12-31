@@ -1,52 +1,57 @@
 import {
   Camera,
+  Eye,
   LayoutDashboard,
   Lock,
   Plus,
   Scale,
-  Star,
   UserCheck,
+  X,
 } from 'lucide-react'
 import { useState } from 'react'
 import { CreateRoomModal } from '../components/CreateRoomModal'
 import { DashboardShell, type SidebarNavItem } from '../components/DashboardShell'
 import { ReliabilityCard } from '../components/ReliabilityCard'
-import { StatusPill, VerifiedBadge } from '../components/VerifiedBadge'
+import { StatusPill } from '../components/VerifiedBadge'
 import { useApp } from '../context/useApp'
 import { CATEGORY_TEMPLATES, formatBDT } from '../data/seed'
+import type { DisputeRecord } from '../types'
+import { VerifyPage } from './VerifyPage'
 
 type UserSection = 'overview' | 'rooms' | 'disputes' | 'verify'
 
 export function UserDashboard() {
-  const { user, rooms, disputes, navigate, openRoom } = useApp()
+  const { user, rooms, disputes, openRoom } = useApp()
   const [section, setSection] = useState<UserSection>('overview')
   const [showCreateModal, setShowCreateModal] = useState(false)
+  const [selectedDispute, setSelectedDispute] = useState<DisputeRecord | null>(null)
 
-  // Only show this user's own rooms (never expose other people's private deals!)
+  const isVerified = user.verificationStatus === 'verified'
   const myRooms = rooms.filter((r) => r.sellerId === user.id || r.buyerId === user.id)
-  const myDisputes = disputes.filter(
-    (d) => d.buyerName === user.name || d.sellerName === user.name,
-  )
+  const myDisputes = disputes.filter((d) => d.buyerId === user.id || d.sellerId === user.id)
+
+  const strikeBannerTone =
+    user.strikes >= 3 ? 'strike-card-frozen' : user.strikes === 2 ? 'strike-card-red' : user.strikes === 1 ? 'strike-card-yellow' : ''
 
   const navItems: SidebarNavItem[] = [
     { id: 'overview', label: 'Trust Profile', icon: <LayoutDashboard size={17} /> },
     { id: 'rooms', label: 'My Deal Rooms', icon: <Lock size={17} />, badge: myRooms.length },
-    { id: 'disputes', label: 'Disputes & Proof', icon: <Scale size={17} />, badge: myDisputes.filter((d) => d.status !== 'resolved').length },
-    { id: 'verify', label: 'Identity KYC', icon: <UserCheck size={17} /> },
+    { id: 'disputes', label: 'My Disputes', icon: <Scale size={17} />, badge: myDisputes.length },
+    { id: 'verify', label: 'Identity e-KYC', icon: <UserCheck size={17} /> },
   ]
 
   return (
     <DashboardShell
       title="My Trust Profile"
-      roleLabel={user.verificationStatus === 'verified' ? 'Verified Member' : 'Unverified Member'}
-      roleTone={user.verificationStatus === 'verified' ? 'buyer' : 'client'}
+      roleLabel={isVerified ? `@${user.username} · Verified` : `@${user.username} · Unverified`}
+      roleTone={isVerified ? 'buyer' : 'client'}
       items={navItems}
       activeId={section}
       onSelect={(id) => setSection(id as UserSection)}
     >
       <div className="dash-head">
         <div>
-          <span className="eyebrow">Unified Buyer &amp; Seller Account · {user.email}</span>
+          <span className="eyebrow">Profile ID: {user.id} · @{user.username}</span>
           <h1 style={{ fontSize: 'clamp(1.45rem, 2.4vw, 1.95rem)' }}>
             {navItems.find((n) => n.id === section)?.label}
           </h1>
@@ -54,69 +59,61 @@ export function UserDashboard() {
         <StatusPill status={user.verificationStatus} />
       </div>
 
+      {user.strikes > 0 && (
+        <div className={`card card-pad ${strikeBannerTone}`} style={{ marginBottom: 18 }}>
+          <strong>
+            {user.strikes === 1
+              ? 'Warning 1/3 (Yellow) — Please follow deal rules.'
+              : user.strikes === 2
+                ? 'Critical Warning 2/3 (Red) — One more strike freezes your account.'
+                : 'Strike 3/3 — Recommended for Permanent Freeze.'}
+          </strong>
+        </div>
+      )}
+
       {section === 'overview' && (
         <div className="grid-2" style={{ gap: 20, alignItems: 'start' }}>
-          <ReliabilityCard profile={user} />
-
+          <div className={strikeBannerTone}>
+            <ReliabilityCard profile={user} />
+          </div>
           <div className="card card-pad" style={{ display: 'grid', gap: 14 }}>
-            <h2 style={{ fontSize: '1.08rem' }}>Quick Actions</h2>
-            <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
-              Create a new deal right inside your dashboard — every completed deal stays saved permanently so you can always review or report later.
-            </p>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => {
-                  setSection('rooms')
-                  setShowCreateModal(true)
-                }}
-              >
+            <h2 style={{ fontSize: '1.08rem' }}>Account Controls</h2>
+            {!isVerified ? (
+              <div style={{ padding: 14, borderRadius: 12, background: 'var(--gold-50)', border: '1px solid var(--gold-200)', display: 'grid', gap: 10 }}>
+                <span style={{ fontSize: '0.86rem', color: 'var(--gold-700)', fontWeight: 600 }}>
+                  You can browse the site, but must complete e-KYC here before creating or joining any Deal Room.
+                </span>
+                <button type="button" className="btn btn-gold btn-sm" style={{ justifySelf: 'start' }} onClick={() => setSection('verify')}>
+                  <Camera size={15} /> Complete e-KYC Now
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="btn btn-primary btn-sm" style={{ justifySelf: 'start' }} onClick={() => { setSection('rooms'); setShowCreateModal(true) }}>
                 <Plus size={15} /> Create Deal Here
               </button>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate('verify')}>
-                <Camera size={15} /> Verify Identity
-              </button>
-            </div>
-
-            {user.reviews.length > 0 && (
-              <div style={{ paddingTop: 10, borderTop: '1px solid var(--border)', display: 'grid', gap: 8 }}>
-                <div style={{ fontSize: '0.82rem', fontWeight: 700 }}>Recent Verified Reviews</div>
-                {user.reviews.map((rev) => (
-                  <div key={rev.id} className="mini-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 3 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
-                      <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.82rem' }}>
-                        {rev.fromName} {rev.fromVerified && <VerifiedBadge size={12} />}
-                      </strong>
-                      <span style={{ color: '#D97706', display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: '0.78rem' }}>
-                        <Star size={12} fill="#F59E0B" /> {rev.rating}.0
-                      </span>
-                    </div>
-                    <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{rev.comment}</span>
-                  </div>
-                ))}
-              </div>
             )}
           </div>
         </div>
       )}
 
-      {/* MY DEAL ROOMS — Create Deal Modal opens right here without leaving the dashboard! */}
       {section === 'rooms' && (
         <div style={{ display: 'grid', gap: 14 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-            <span style={{ fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
-              All your past &amp; active deals stay saved forever. Click any deal to review or report a problem anytime.
+            <span style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+              Deals stay saved permanently. New rooms open right here inside your dashboard.
             </span>
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowCreateModal(true)}>
-              <Plus size={15} /> Create Deal Here
-            </button>
+            {isVerified ? (
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowCreateModal(true)}>
+                <Plus size={15} /> Create Deal Here
+              </button>
+            ) : (
+              <button type="button" className="btn btn-gold btn-sm" onClick={() => setSection('verify')}>
+                Verify e-KYC First
+              </button>
+            )}
           </div>
-
           {myRooms.length === 0 ? (
-            <div className="card card-pad" style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-              You haven&apos;t joined or created any deal rooms yet. Click <strong>Create Deal Here</strong> to start!
-            </div>
+            <div className="card card-pad" style={{ color: 'var(--text-muted)' }}>No deal rooms yet.</div>
           ) : (
             myRooms.map((r) => (
               <div key={r.id} className="card card-pad room-list-row" style={{ cursor: 'pointer' }} onClick={() => openRoom(r.id)}>
@@ -124,7 +121,7 @@ export function UserDashboard() {
                   <span className="mono" style={{ fontSize: '0.76rem', color: 'var(--green-800)', fontWeight: 700 }}>{r.id}</span>
                   <h3 style={{ fontSize: '1rem' }}>{r.title}</h3>
                   <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                    {CATEGORY_TEMPLATES[r.category].name} · Role: {r.sellerId === user.id ? 'Seller' : 'Buyer'} · Saved permanently
+                    {CATEGORY_TEMPLATES[r.category].name} · {r.sellerId === user.id ? 'Seller' : 'Buyer'}
                   </span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -138,51 +135,68 @@ export function UserDashboard() {
       )}
 
       {section === 'disputes' && (
-        <div className="card card-pad" style={{ display: 'grid', gap: 12 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h2 style={{ fontSize: '1.08rem' }}>My Problem Reports</h2>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate('disputes')}>
-              Open Full Center →
-            </button>
-          </div>
+        <div style={{ display: 'grid', gap: 12 }}>
           {myDisputes.length === 0 ? (
-            <span style={{ fontSize: '0.86rem', color: 'var(--text-muted)' }}>No disputes linked to your account.</span>
+            <div className="card card-pad" style={{ color: 'var(--text-muted)' }}>No disputes linked to your account.</div>
           ) : (
             myDisputes.map((d) => (
-              <div key={d.id} className="mini-row">
+              <div key={d.id} className="card card-pad room-list-row">
                 <div>
-                  <strong>{d.roomTitle}</strong>
-                  <div className="mono" style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                    {d.id} · Room {d.roomId} · {formatBDT(d.amount)}
-                  </div>
+                  <span className="mono" style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>{d.id} · Room {d.roomId}</span>
+                  <h3 style={{ fontSize: '1rem' }}>{d.roomTitle}</h3>
+                  <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{d.reason}</span>
                 </div>
-                <span className={`pill ${d.status === 'resolved' ? 'pill-green' : 'pill-danger'}`}>
-                  {d.status === 'resolved' ? d.resolution.replace('_', ' ') : 'Frozen'}
-                </span>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelectedDispute(d)}>
+                  <Eye size={14} /> View Details
+                </button>
               </div>
             ))
           )}
         </div>
       )}
 
-      {section === 'verify' && (
-        <div className="card card-pad" style={{ display: 'grid', gap: 14 }}>
-          <h2 style={{ fontSize: '1.15rem' }}>Live Camera Identity Verification</h2>
-          <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
-            Verify once to unlock your green badge across all Deal Rooms.
-          </p>
-          <button type="button" className="btn btn-primary" style={{ justifySelf: 'start' }} onClick={() => navigate('verify')}>
-            <Camera size={16} /> Open Verification Center →
-          </button>
-        </div>
-      )}
+      {/* e-KYC Embedded Directly Inside User Dashboard */}
+      {section === 'verify' && <VerifyPage />}
 
-      {showCreateModal && (
-        <CreateRoomModal
-          stayInDashboard
-          onClose={() => setShowCreateModal(false)}
-        />
-      )}
+      {showCreateModal && <CreateRoomModal stayInDashboard onClose={() => setShowCreateModal(false)} />}
+
+      {/* User's Private Dispute Detail Modal */}
+      {selectedDispute && (() => {
+        const room = rooms.find((r) => r.id === selectedDispute.roomId)
+        return (
+          <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setSelectedDispute(null)}>
+            <div className="modal-panel" style={{ maxWidth: 740 }} onClick={(e) => e.stopPropagation()}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                <h2 style={{ fontSize: '1.25rem' }}>{selectedDispute.roomTitle}</h2>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelectedDispute(null)}><X size={18} /></button>
+              </div>
+              <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginBottom: 12 }}>
+                <strong>{selectedDispute.reason}:</strong> {selectedDispute.description}
+              </p>
+              <div className="grid-2" style={{ gap: 12, marginBottom: 14 }}>
+                <div className="evidence-col">
+                  <div className="evidence-col-head buyer">Buyer Proof ({selectedDispute.buyerEvidence.length})</div>
+                  {selectedDispute.buyerEvidence.map((e) => <div key={e.id} className="evidence-item"><strong>{e.label}</strong><span>{e.note}</span></div>)}
+                </div>
+                <div className="evidence-col">
+                  <div className="evidence-col-head seller">Seller Proof ({selectedDispute.sellerEvidence.length})</div>
+                  {selectedDispute.sellerEvidence.map((e) => <div key={e.id} className="evidence-item"><strong>{e.label}</strong><span>{e.note}</span></div>)}
+                </div>
+              </div>
+              {room && (
+                <div className="card" style={{ padding: 12 }}>
+                  <strong style={{ fontSize: '0.82rem', display: 'block', marginBottom: 6 }}>Locked Deal &amp; Messages</strong>
+                  {room.messages.slice(-5).map((m) => (
+                    <div key={m.id} style={{ fontSize: '0.8rem', padding: '4px 0', borderBottom: '1px solid var(--border)' }}>
+                      <strong>{m.senderName}:</strong> {m.text}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )
+      })()}
     </DashboardShell>
   )
 }

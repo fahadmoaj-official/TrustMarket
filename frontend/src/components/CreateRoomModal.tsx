@@ -15,6 +15,7 @@ export function CreateRoomModal({ onClose, stayInDashboard = false }: CreateRoom
   const [category, setCategory] = useState<DealCategory>('tickets')
   const [title, setTitle] = useState('')
   const [price, setPrice] = useState('')
+  const [durationDays, setDurationDays] = useState('3')
   const [deliveryWindow, setDeliveryWindow] = useState('Within 30 mins after payment')
   const [fieldValues, setFieldValues] = useState<Record<string, string>>({})
   const [pendingSelfie, setPendingSelfie] = useState(false)
@@ -26,6 +27,7 @@ export function CreateRoomModal({ onClose, stayInDashboard = false }: CreateRoom
     if (targetCat === 'tickets') {
       setTitle('Dhaka Music Night — 1 VIP Ticket')
       setPrice('2500')
+      setDurationDays('3')
       setDeliveryWindow('Right after payment')
       setFieldValues({
         event: 'Dhaka Music Night 2027 (VIP)',
@@ -38,6 +40,7 @@ export function CreateRoomModal({ onClose, stayInDashboard = false }: CreateRoom
     } else {
       setTitle('Pro Design Cloud — 6 Month License')
       setPrice('1900')
+      setDurationDays('180')
       setDeliveryWindow('Within 1 hour after payment')
       setFieldValues({
         software: 'Pro Design Cloud Suite',
@@ -69,6 +72,7 @@ export function CreateRoomModal({ onClose, stayInDashboard = false }: CreateRoom
         category,
         title: title.trim(),
         price: Number(price),
+        durationDays: Math.max(1, Number(durationDays) || template.defaultDurationDays),
         deliveryWindow: deliveryWindow.trim(),
         proposalFields,
         checklistLabels: template.checklist,
@@ -144,6 +148,10 @@ export function CreateRoomModal({ onClose, stayInDashboard = false }: CreateRoom
             <div className="field">
               <label htmlFor="crm-w">Delivery Time</label>
               <input id="crm-w" className="input" value={deliveryWindow} onChange={(e) => setDeliveryWindow(e.target.value)} />
+            </div>
+            <div className="field">
+              <label htmlFor="crm-dur">Valid Duration (Days — blocks fake claims after expiry)</label>
+              <input id="crm-dur" type="number" min="1" className="input" value={durationDays} onChange={(e) => setDurationDays(e.target.value)} />
             </div>
           </div>
 

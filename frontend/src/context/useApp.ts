@@ -8,6 +8,7 @@ import type {
   DisputeResolution,
   EvidenceItem,
   NavRoute,
+  NotificationItem,
   ProposalField,
   UserProfile,
   VerificationSubmission,
@@ -21,6 +22,7 @@ export interface AppState {
   activeRoomId: string | null
   disputes: DisputeRecord[]
   verifications: VerificationSubmission[]
+  notifications: NotificationItem[]
   auditLogs: AuditLog[]
   lang: Lang
 }
@@ -44,6 +46,7 @@ export interface CreateRoomPayload {
   title: string
   price: number
   deliveryWindow: string
+  durationDays: number
   proposalFields: ProposalField[]
   checklistLabels: string[]
   sellerSelfie?: string
@@ -71,46 +74,35 @@ export interface AppContextValue extends AppState {
   runGovApiCheck: (verificationId: string) => void
   approveVerification: (id: string) => void
   rejectVerification: (id: string, note: string) => void
-  toggleSuspendAccount: (userId: string) => void
+  issueStrike: (userId: string, reason: string) => void
+  freezeAccountPermanent: (userId: string) => void
+  sendRoomInvite: (roomId: string, targetUserId: string) => { ok: boolean; error?: string }
+  markNotificationRead: (notifId: string) => void
   createDealRoom: (payload: CreateRoomPayload, openAfter?: boolean) => DealRoom | null
-  acceptAndLockProposal: (roomId: string, buyerSelfie?: string) => void
+  saveBuyerEntrySelfie: (roomId: string, selfieDataUrl: string) => void
+  acceptAndLockProposal: (roomId: string) => void
   fundEscrow: (roomId: string, method: 'bKash' | 'SSLCommerz', paymentRef: string) => void
-  submitDeliveryProof: (
-    roomId: string,
-    note: string,
-    fileName: string,
-    previewUrl?: string,
-  ) => void
+  submitDeliveryProof: (roomId: string, note: string, fileName: string, previewUrl?: string) => void
   revealDelivery: (roomId: string) => void
+  autoCloseExpiredRoom: (roomId: string) => void
   fastForwardInspectionExpiry: (roomId: string) => void
   toggleChecklistItem: (roomId: string, itemId: string) => void
   confirmAndRelease: (roomId: string, rating: number, comment: string) => void
-  updateLateReview: (roomId: string, rating: number, comment: string) => void
-  sendRoomMessage: (
-    roomId: string,
-    text: string,
-    attachment?: { name: string; preview?: string },
-  ) => void
+  sendRoomMessage: (roomId: string, text: string, attachment?: { name: string; preview?: string }) => void
   signalTyping: (roomId: string) => void
   submitRoomDispute: (payload: {
     roomId: string
     reason: string
     description: string
     evidence: Omit<EvidenceItem, 'id' | 'timestamp'>[]
-  }) => void
-  addDisputeEvidence: (
-    disputeId: string,
-    evidence: Omit<EvidenceItem, 'id' | 'timestamp'>,
-  ) => void
-  resolveDispute: (
-    id: string,
-    resolution: Exclude<DisputeResolution, 'pending'>,
-    adminNote: string,
-  ) => void
+  }) => { ok: boolean; error?: string }
+  addDisputeEvidence: (disputeId: string, evidence: Omit<EvidenceItem, 'id' | 'timestamp'>) => void
+  resolveDispute: (id: string, resolution: Exclude<DisputeResolution, 'pending'>, adminNote: string) => void
   resetDemoState: () => void
   pendingVerificationCount: number
   openDisputeCount: number
   activeUserCount: number
+  unreadNotificationsCount: number
 }
 
 export const AppContext = createContext<AppContextValue | null>(null)

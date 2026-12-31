@@ -1,4 +1,4 @@
-import { Globe, LogIn, LogOut, Menu, ShieldCheck, User, X } from 'lucide-react'
+import { Bell, Globe, LogIn, LogOut, Menu, ShieldCheck, User, X } from 'lucide-react'
 import { useState } from 'react'
 import { useApp } from '../context/useApp'
 import { COPY } from '../data/i18n'
@@ -6,20 +6,38 @@ import type { NavRoute } from '../types'
 import { VerifiedBadge } from './VerifiedBadge'
 
 export function Navbar() {
-  const { route, navigate, isAuthenticated, user, logout, lang, setLang } = useApp()
+  const {
+    route,
+    navigate,
+    isAuthenticated,
+    user,
+    logout,
+    lang,
+    setLang,
+    notifications,
+    unreadNotificationsCount,
+    markNotificationRead,
+    openRoom,
+  } = useApp()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [bellOpen, setBellOpen] = useState(false)
   const t = COPY[lang]
 
+  // "Verify ID" intentionally removed from top navbar — replaced with "How Verification Works"
   const navItems: { route: NavRoute; label: string }[] = [
     { route: 'home', label: t.navHome },
     { route: 'rooms', label: t.navRooms },
+    { route: 'profiles', label: t.navProfiles },
+    { route: 'how_verify', label: t.navHowVerify },
     { route: 'disputes', label: t.navDisputes },
-    { route: 'verify', label: t.navVerify },
   ]
+
+  const myNotifications = notifications.filter((n) => n.toUserId === user.id)
 
   const handleNav = (r: NavRoute) => {
     navigate(r)
     setMenuOpen(false)
+    setBellOpen(false)
   }
 
   return (
@@ -30,9 +48,7 @@ export function Navbar() {
             <ShieldCheck size={22} color="#fff" strokeWidth={2.3} />
           </span>
           <span className="brand-text">
-            <span className="brand-name">
-              Trust<span>Market</span>
-            </span>
+            <span className="brand-name">Trust<span>Market</span></span>
             <span className="brand-tag">{t.brandTag}</span>
           </span>
         </button>
@@ -60,39 +76,82 @@ export function Navbar() {
             <Globe size={14} />
             <span>{lang === 'en' ? 'বাংলা' : 'EN'}</span>
           </button>
+
+          {isAuthenticated && (
+            <div style={{ position: 'relative' }}>
+              <button
+                type="button"
+                className="notif-bell-btn"
+                aria-label="Notifications"
+                onClick={() => setBellOpen((o) => !o)}
+              >
+                <Bell size={17} />
+                {unreadNotificationsCount > 0 && (
+                  <span className="notif-badge">{unreadNotificationsCount}</span>
+                )}
+              </button>
+
+              {bellOpen && (
+                <div className="notif-dropdown">
+                  <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--border)', fontWeight: 700, fontSize: '0.84rem', display: 'flex', justifyContent: 'space-between' }}>
+                    <span>Notifications</span>
+                    <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{myNotifications.length}</span>
+                  </div>
+                  <div style={{ maxHeight: 300, overflowY: 'auto' }}>
+                    {myNotifications.length === 0 ? (
+                      <div style={{ padding: 14, fontSize: '0.8rem', color: 'var(--text-muted)' }}>No notifications yet.</div>
+                    ) : (
+                      myNotifications.map((n) => (
+                        <div
+                          key={n.id}
+                          className={`notif-item ${!n.read ? 'unread' : ''} ${n.type === 'warning' ? 'is-warn' : ''}`}
+                          onClick={() => {
+                            markNotificationRead(n.id)
+                            setBellOpen(false)
+                            if (n.roomId) openRoom(n.roomId)
+                          }}
+                        >
+                          <div style={{ fontWeight: 700, fontSize: '0.82rem' }}>{n.title}</div>
+                          <div style={{ fontSize: '0.77rem', color: 'var(--text-secondary)' }}>{n.message}</div>
+                          <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', marginTop: 3 }}>
+                            {n.createdAt} {n.roomId ? '· Click to open room' : ''}
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {isAuthenticated ? (
             <>
               <button
                 type="button"
-                className="desktop-only pill"
+                className={`desktop-only pill ${user.strikes === 2 ? 'pill-danger' : user.strikes === 1 ? 'pill-gold' : user.role === 'admin' ? '' : 'pill-green'}`}
                 style={{
-                  background: user.role === 'admin' ? 'var(--green-950)' : 'var(--green-50)',
-                  border: user.role === 'admin' ? '1px solid var(--green-800)' : '1px solid var(--green-200)',
-                  color: user.role === 'admin' ? '#D1FAE5' : 'var(--green-900)',
+                  background: user.role === 'admin' ? 'var(--green-950)' : undefined,
+                  color: user.role === 'admin' ? '#D1FAE5' : undefined,
                   cursor: 'pointer',
                   padding: '7px 13px',
                 }}
                 onClick={() => handleNav('dashboard')}
               >
                 {user.verificationStatus === 'verified' ? <VerifiedBadge size={15} /> : <User size={14} />}
-                <span>{user.name.split(' ')[0]} · Dashboard</span>
+                <span>{user.name.split(' ')[0]} · {t.dashboard}</span>
               </button>
               <button type="button" className="btn btn-secondary btn-sm desktop-only" onClick={logout}>
-                <LogOut size={15} /> Logout
+                <LogOut size={15} />
               </button>
             </>
           ) : (
             <button type="button" className="btn btn-primary btn-sm desktop-only" onClick={() => handleNav('login')}>
-              <LogIn size={15} /> Login
+              <LogIn size={15} /> {t.login}
             </button>
           )}
 
-          <button
-            type="button"
-            className="mobile-toggle"
-            aria-label="Toggle menu"
-            onClick={() => setMenuOpen((o) => !o)}
-          >
+          <button type="button" className="mobile-toggle" aria-label="Toggle menu" onClick={() => setMenuOpen((o) => !o)}>
             {menuOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
         </div>
@@ -113,16 +172,12 @@ export function Navbar() {
           ))}
           {isAuthenticated ? (
             <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => handleNav('dashboard')}>
-                Open Dashboard
-              </button>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => { logout(); setMenuOpen(false) }}>
-                Sign Out
-              </button>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => handleNav('dashboard')}>Open Dashboard</button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => { logout(); setMenuOpen(false) }}>Sign Out</button>
             </div>
           ) : (
             <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 8 }} onClick={() => handleNav('login')}>
-              <LogIn size={15} /> Login / Register
+              <LogIn size={15} /> {t.login}
             </button>
           )}
         </div>

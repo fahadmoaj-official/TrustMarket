@@ -7,7 +7,9 @@ import { AdminDashboard } from './pages/AdminDashboard'
 import { DealRoomPage } from './pages/DealRoomPage'
 import { DisputesPage } from './pages/DisputesPage'
 import { HomePage } from './pages/HomePage'
+import { HowVerifyPage } from './pages/HowVerifyPage'
 import { LoginPage } from './pages/LoginPage'
+import { ProfilesPage } from './pages/ProfilesPage'
 import { RoomsPage } from './pages/RoomsPage'
 import { UserDashboard } from './pages/UserDashboard'
 import { VerifyPage } from './pages/VerifyPage'
@@ -22,6 +24,8 @@ function AppShell() {
         {route === 'home' && <HomePage />}
         {route === 'rooms' && <RoomsPage />}
         {route === 'room' && <DealRoomPage />}
+        {route === 'profiles' && <ProfilesPage />}
+        {route === 'how_verify' && <HowVerifyPage />}
         {route === 'disputes' && <DisputesPage />}
         {route === 'verify' && <VerifyPage />}
         {route === 'login' && <LoginPage />}

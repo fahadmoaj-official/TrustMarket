@@ -9,6 +9,7 @@ import {
   Lock,
   Scale,
   Search,
+  ShieldAlert,
   ShieldCheck,
   UserCheck,
   Users,
@@ -20,7 +21,7 @@ import { DashboardShell, type SidebarNavItem } from '../components/DashboardShel
 import { VerifiedBadge } from '../components/VerifiedBadge'
 import { useApp } from '../context/useApp'
 import { CATEGORY_TEMPLATES, formatBDT } from '../data/seed'
-import type { DisputeRecord } from '../types'
+import type { DisputeRecord, VerificationSubmission } from '../types'
 import { openLegalReportPdf } from '../utils/exportLegalReport'
 
 type AdminSection = 'overview' | 'users' | 'rooms' | 'verifications' | 'disputes' | 'audit'
@@ -37,7 +38,8 @@ export function AdminDashboard() {
     runGovApiCheck,
     approveVerification,
     rejectVerification,
-    toggleSuspendAccount,
+    issueStrike,
+    freezeAccountPermanent,
     resolveDispute,
     pendingVerificationCount,
     openDisputeCount,
@@ -48,19 +50,22 @@ export function AdminDashboard() {
   const [section, setSection] = useState<AdminSection>('overview')
   const [userSearch, setUserSearch] = useState('')
   const [selectedDispute, setSelectedDispute] = useState<DisputeRecord | null>(null)
+  const [selectedKyc, setSelectedKyc] = useState<VerificationSubmission | null>(null)
 
-  const totalEscrow = rooms.reduce((acc, r) => acc + r.price, 0)
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase()
     if (!q) return accounts
     return accounts.filter(
-      (a) => a.name.toLowerCase().includes(q) || a.email.toLowerCase().includes(q) || a.city.toLowerCase().includes(q),
+      (a) =>
+        a.name.toLowerCase().includes(q) ||
+        a.email.toLowerCase().includes(q) ||
+        a.username.toLowerCase().includes(q),
     )
   }, [accounts, userSearch])
 
   const navItems: SidebarNavItem[] = [
     { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={17} /> },
-    { id: 'users', label: 'Users & Scores', icon: <Users size={17} />, badge: activeUserCount },
+    { id: 'users', label: 'Users & Strikes', icon: <Users size={17} />, badge: activeUserCount },
     { id: 'rooms', label: 'Deal Rooms', icon: <Lock size={17} />, badge: rooms.length },
     { id: 'verifications', label: 'KYC & Gov API', icon: <UserCheck size={17} />, badge: pendingVerificationCount },
     { id: 'disputes', label: 'Disputes & PDF', icon: <Scale size={17} />, badge: openDisputeCount },
@@ -69,8 +74,8 @@ export function AdminDashboard() {
 
   const exportCasePdf = (dsp: DisputeRecord) => {
     const room = rooms.find((r) => r.id === dsp.roomId)
-    const buyer = accounts.find((a) => a.id === room?.buyerId || a.name === dsp.buyerName)
-    const seller = accounts.find((a) => a.id === room?.sellerId || a.name === dsp.sellerName)
+    const buyer = accounts.find((a) => a.id === dsp.buyerId || a.id === room?.buyerId)
+    const seller = accounts.find((a) => a.id === dsp.sellerId || a.id === room?.sellerId)
     openLegalReportPdf(dsp, room, buyer, seller)
   }
 
@@ -94,31 +99,15 @@ export function AdminDashboard() {
       </div>
 
       {section === 'overview' && (
-        <div style={{ display: 'grid', gap: 20 }}>
-          <div className="grid-4">
-            <div className="card card-pad"><div className="kpi-label">Active Users</div><div className="kpi-val" style={{ color: 'var(--green-700)' }}>{activeUserCount}</div><span className="kpi-sub">of {accounts.length} total</span></div>
-            <div className="card card-pad"><div className="kpi-label">Saved Deal Rooms</div><div className="kpi-val">{rooms.length}</div><span className="kpi-sub">{formatBDT(totalEscrow)} tracked</span></div>
-            <div className="card card-pad"><div className="kpi-label">Pending KYC</div><div className="kpi-val" style={{ color: 'var(--gold-600)' }}>{pendingVerificationCount}</div><span className="kpi-sub">BD Gov API Queue</span></div>
-            <div className="card card-pad"><div className="kpi-label">Open Disputes</div><div className="kpi-val" style={{ color: openDisputeCount ? 'var(--danger-600)' : 'var(--green-700)' }}>{openDisputeCount}</div><span className="kpi-sub">PDF export ready</span></div>
-          </div>
-
-          <div className="card card-pad">
-            <h2 style={{ fontSize: '1.05rem', marginBottom: 12 }}>Recent Deal Rooms</h2>
-            <div style={{ display: 'grid', gap: 8 }}>
-              {rooms.slice(0, 4).map((r) => (
-                <div key={r.id} className="mini-row" style={{ cursor: 'pointer' }} onClick={() => openRoom(r.id)}>
-                  <div>
-                    <strong className="mono" style={{ fontSize: '0.8rem', color: 'var(--green-800)' }}>{r.id}</strong>
-                    <div style={{ fontSize: '0.83rem' }}>{r.title}</div>
-                  </div>
-                  <span className="pill pill-green" style={{ fontSize: '0.68rem' }}>{r.status.replace('_', ' ')}</span>
-                </div>
-              ))}
-            </div>
-          </div>
+        <div className="grid-4">
+          <div className="card card-pad"><div className="kpi-label">Active Users</div><div className="kpi-val" style={{ color: 'var(--green-700)' }}>{activeUserCount}</div><span className="kpi-sub">of {accounts.length} total</span></div>
+          <div className="card card-pad"><div className="kpi-label">Pending KYC</div><div className="kpi-val" style={{ color: 'var(--gold-600)' }}>{pendingVerificationCount}</div><span className="kpi-sub">BD Gov API Queue</span></div>
+          <div className="card card-pad"><div className="kpi-label">Open Disputes</div><div className="kpi-val" style={{ color: openDisputeCount ? 'var(--danger-600)' : 'var(--green-700)' }}>{openDisputeCount}</div><span className="kpi-sub">View Details &amp; PDF</span></div>
+          <div className="card card-pad"><div className="kpi-label">Flagged (2+ Strikes)</div><div className="kpi-val" style={{ color: 'var(--danger-600)' }}>{accounts.filter((a) => a.strikes >= 2).length}</div><span className="kpi-sub">Red / Freeze Queue</span></div>
         </div>
       )}
 
+      {/* USERS & 3-STRIKE SYSTEM (0=Green, 1=Yellow, 2=Red, 3=Freeze Recommended!) */}
       {section === 'users' && (
         <div className="card card-pad" style={{ display: 'grid', gap: 14 }}>
           <div style={{ position: 'relative', maxWidth: 360 }}>
@@ -127,28 +116,52 @@ export function AdminDashboard() {
           </div>
           <div className="table-scroll">
             <table className="data-table">
-              <thead><tr><th>Account</th><th>Reliability</th><th>Sold / Bought</th><th>Status</th><th style={{ textAlign: 'right' }}>Action</th></tr></thead>
+              <thead><tr><th>Account</th><th>Strikes</th><th>Score</th><th>State</th><th style={{ textAlign: 'right' }}>Compliance Action</th></tr></thead>
               <tbody>
-                {filteredUsers.map((acc) => (
-                  <tr key={acc.id}>
-                    <td>
-                      <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 5 }}>
-                        {acc.name} {acc.verificationStatus === 'verified' && <VerifiedBadge size={14} />}
-                      </div>
-                      <div className="mono" style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{acc.email}</div>
-                    </td>
-                    <td><strong>{acc.reliability.score || '—'}</strong>/100</td>
-                    <td>{acc.reliability.successfulSales} / {acc.reliability.successfulPurchases}</td>
-                    <td><span className={`pill ${acc.accountState === 'suspended' ? 'pill-danger' : 'pill-green'}`}>{acc.accountState === 'suspended' ? 'Suspended' : 'Active'}</span></td>
-                    <td style={{ textAlign: 'right' }}>
-                      {acc.role !== 'admin' && (
-                        <button type="button" className={`btn btn-sm ${acc.accountState === 'suspended' ? 'btn-primary' : 'btn-danger'}`} onClick={() => toggleSuspendAccount(acc.id)}>
-                          {acc.accountState === 'suspended' ? 'Reactivate' : 'Suspend'}
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {filteredUsers.map((acc) => {
+                  const rowTone =
+                    acc.accountState === 'frozen'
+                      ? { background: '#f1f5f9' }
+                      : acc.strikes === 2
+                        ? { background: '#fef2f2' }
+                        : acc.strikes === 1
+                          ? { background: '#fffbeb' }
+                          : undefined
+                  return (
+                    <tr key={acc.id} style={rowTone}>
+                      <td>
+                        <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 5 }}>
+                          {acc.name} {acc.verificationStatus === 'verified' && <VerifiedBadge size={14} />}
+                        </div>
+                        <div className="mono" style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                          {acc.id} · @{acc.username} · NID: {acc.nidFull}
+                        </div>
+                      </td>
+                      <td>
+                        <span className={`pill ${acc.strikes >= 2 ? 'pill-danger' : acc.strikes === 1 ? 'pill-gold' : 'pill-green'}`}>
+                          {acc.strikes}/3 {acc.strikes === 1 ? '(Yellow)' : acc.strikes === 2 ? '(Red)' : acc.strikes >= 3 ? '(Freeze!)' : ''}
+                        </span>
+                      </td>
+                      <td><strong>{acc.reliability.score || '—'}</strong>/100</td>
+                      <td><span className={`pill ${acc.accountState === 'frozen' ? 'pill-danger' : 'pill-green'}`}>{acc.accountState === 'frozen' ? 'FROZEN' : 'Active'}</span></td>
+                      <td style={{ textAlign: 'right' }}>
+                        {acc.role !== 'admin' && acc.accountState !== 'frozen' && (
+                          <div style={{ display: 'inline-flex', gap: 6 }}>
+                            {acc.strikes < 3 ? (
+                              <button type="button" className="btn btn-gold btn-sm" onClick={() => issueStrike(acc.id, 'Confirmed violation during Admin review')}>
+                                <ShieldAlert size={13} /> +1 Strike
+                              </button>
+                            ) : (
+                              <button type="button" className="btn btn-danger btn-sm" onClick={() => freezeAccountPermanent(acc.id)}>
+                                <Ban size={13} /> Freeze Account
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -165,10 +178,7 @@ export function AdminDashboard() {
                   <td className="mono"><strong>{r.id}</strong></td>
                   <td>{CATEGORY_TEMPLATES[r.category].shortName}</td>
                   <td>{r.title}</td>
-                  <td style={{ fontSize: '0.76rem' }}>
-                    {r.sellerSelfie ? 'S✓ ' : 'S— '}
-                    {r.buyerSelfie ? 'B✓' : 'B—'}
-                  </td>
+                  <td style={{ fontSize: '0.76rem' }}>{r.sellerSelfie ? 'S✓ ' : 'S— '}{r.buyerSelfie ? 'B✓' : 'B—'}</td>
                   <td><strong>{formatBDT(r.price)}</strong></td>
                   <td><span className="pill pill-green">{r.status.replace('_', ' ')}</span></td>
                 </tr>
@@ -178,79 +188,48 @@ export function AdminDashboard() {
         </div>
       )}
 
-      {/* KYC QUEUE WITH FULL NID + 3 FACE SHOTS + HIDDEN BD GOV API STATUS */}
+      {/* KYC QUEUE WITH VIEW DETAILS MODAL */}
       {section === 'verifications' && (
-        <div style={{ display: 'grid', gap: 16 }}>
+        <div style={{ display: 'grid', gap: 12 }}>
           {verifications.map((ver) => (
-            <div key={ver.id} className="card card-pad" style={{ display: 'grid', gap: 14 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
-                <div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-                    <strong style={{ fontSize: '1.06rem' }}>{ver.userName}</strong>
-                    <span className={`pill ${ver.govApiStatus === 'matched' ? 'pill-green' : 'pill-gold'}`}>
-                      BD Gov API: {ver.govApiStatus === 'matched' ? 'MATCHED ✓' : 'Checking...'}
-                    </span>
-                  </div>
-                  <div className="mono" style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: 3 }}>
-                    {ver.id} · NID: {ver.nidNumber} · {ver.city} · Ref: {ver.govApiRef ?? '—'} · Match: {ver.matchScore}%
-                  </div>
+            <div key={ver.id} className="card card-pad room-list-row">
+              <div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                  <strong>{ver.userName}</strong>
+                  <span className={`pill ${ver.govApiStatus === 'matched' ? 'pill-green' : 'pill-gold'}`}>
+                    BD Gov API: {ver.govApiStatus === 'matched' ? 'MATCHED ✓' : 'Checking...'}
+                  </span>
+                  <span className={`pill ${ver.status === 'approved' ? 'pill-green' : ver.status === 'rejected' ? 'pill-danger' : 'pill-gold'}`}>
+                    {ver.status.toUpperCase()}
+                  </span>
                 </div>
-                <span className={`pill ${ver.status === 'approved' ? 'pill-green' : ver.status === 'rejected' ? 'pill-danger' : 'pill-gold'}`}>
-                  {ver.status.toUpperCase()}
-                </span>
+                <div className="mono" style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: 3 }}>
+                  {ver.id} · {ver.city} · Match: {ver.matchScore}%
+                </div>
               </div>
-
-              {/* All Captured Angles: NID Front, NID Back, Center, Left, Right */}
-              {(ver.nidFrontPreview || ver.selfiePreview) && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-                  {ver.nidFrontPreview && <img src={ver.nidFrontPreview} alt="NID Front" style={{ width: 120, height: 76, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)' }} />}
-                  {ver.nidBackPreview && <img src={ver.nidBackPreview} alt="NID Back" style={{ width: 120, height: 76, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)' }} />}
-                  {ver.selfiePreview && <img src={ver.selfiePreview} alt="Center Face" style={{ width: 100, height: 76, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)' }} />}
-                  {ver.faceLeftPreview && <img src={ver.faceLeftPreview} alt="Left Face" style={{ width: 100, height: 76, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)' }} />}
-                  {ver.faceRightPreview && <img src={ver.faceRightPreview} alt="Right Face" style={{ width: 100, height: 76, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)' }} />}
-                </div>
-              )}
-
-              {ver.status === 'pending' && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  {ver.govApiStatus !== 'matched' && (
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => runGovApiCheck(ver.id)}>
-                      Re-check BD Gov API
-                    </button>
-                  )}
-                  <button type="button" className="btn btn-danger btn-sm" onClick={() => rejectVerification(ver.id, 'Retake live frame.')}>
-                    <XCircle size={15} /> Reject
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    disabled={ver.govApiStatus !== 'matched'}
-                    onClick={() => approveVerification(ver.id)}
-                  >
-                    <CheckCircle2 size={15} /> Approve Verified Badge
-                  </button>
-                </div>
-              )}
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelectedKyc(ver)}>
+                <Eye size={14} /> View Details
+              </button>
             </div>
           ))}
         </div>
       )}
 
-      {/* DISPUTES LIST WITH VIEW DETAILS + 3-PAGE POLICE/CYBER CRIME PDF */}
+      {/* DISPUTES LIST */}
       {section === 'disputes' && (
         <div style={{ display: 'grid', gap: 14 }}>
           {disputes.map((dsp) => (
-            <div key={dsp.id} className="card card-pad" style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 14 }}>
+            <div key={dsp.id} className="card card-pad room-list-row">
               <div>
                 <div className="mono" style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
-                  {dsp.id} · Room {dsp.roomId} · {dsp.createdAt}
+                  {dsp.id} · Room {dsp.roomId}
                 </div>
-                <h3 style={{ fontSize: '1.05rem', marginTop: 2 }}>{dsp.roomTitle}</h3>
-                <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                  {dsp.buyerName} vs {dsp.sellerName} · Buyer Proof: {dsp.buyerEvidence.length} · Seller Proof: {dsp.sellerEvidence.length}
-                </div>
+                <h3 style={{ fontSize: '1.03rem' }}>{dsp.roomTitle}</h3>
+                <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                  {dsp.buyerName} vs {dsp.sellerName} {dsp.autoReleasedDeal ? '· (Auto-released after 6h)' : ''}
+                </span>
               </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
                 <strong className="price">{formatBDT(dsp.amount)}</strong>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelectedDispute(dsp)}>
                   <Eye size={14} /> View Details
@@ -268,7 +247,7 @@ export function AdminDashboard() {
         <div className="card card-pad" style={{ display: 'grid', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <FileKey2 size={17} color="var(--green-700)" />
-            <h2 style={{ fontSize: '1.08rem' }}>Security &amp; Deal Logs</h2>
+            <h2 style={{ fontSize: '1.08rem' }}>Security &amp; Audit Logs</h2>
           </div>
           {auditLogs.map((log) => (
             <div key={log.id} className="mini-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 2 }}>
@@ -282,88 +261,107 @@ export function AdminDashboard() {
         </div>
       )}
 
-      {/* FULL DISPUTE DETAILS MODAL (Private Selfies + Evidence + Decision + Legal PDF) */}
+      {/* ADMIN KYC VIEW DETAILS MODAL */}
+      {selectedKyc && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setSelectedKyc(null)}>
+          <div className="modal-panel" style={{ maxWidth: 740 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <h2 style={{ fontSize: '1.3rem' }}>KYC Review — {selectedKyc.userName}</h2>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelectedKyc(null)}><X size={18} /></button>
+            </div>
+            <div className="grid-2" style={{ gap: 10, marginBottom: 14, fontSize: '0.86rem' }}>
+              <div className="mini-row"><span>Full NID (Unmasked)</span><strong className="mono">{selectedKyc.nidNumber}</strong></div>
+              <div className="mini-row"><span>BD Gov API</span><strong style={{ color: 'var(--green-700)' }}>{selectedKyc.govApiStatus?.toUpperCase()}</strong></div>
+              <div className="mini-row"><span>Phone</span><strong>{selectedKyc.phone}</strong></div>
+              <div className="mini-row"><span>Email</span><strong>{selectedKyc.email}</strong></div>
+              <div className="mini-row"><span>City</span><strong>{selectedKyc.city}</strong></div>
+              <div className="mini-row"><span>Face Match Score</span><strong>{selectedKyc.matchScore}%</strong></div>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 16 }}>
+              {selectedKyc.nidFrontPreview && <img src={selectedKyc.nidFrontPreview} alt="NID Front" style={{ width: 132, height: 84, objectFit: 'cover', borderRadius: 8 }} />}
+              {selectedKyc.nidBackPreview && <img src={selectedKyc.nidBackPreview} alt="NID Back" style={{ width: 132, height: 84, objectFit: 'cover', borderRadius: 8 }} />}
+              {selectedKyc.selfiePreview && <img src={selectedKyc.selfiePreview} alt="Center" style={{ width: 108, height: 84, objectFit: 'cover', borderRadius: 8 }} />}
+              {selectedKyc.faceLeftPreview && <img src={selectedKyc.faceLeftPreview} alt="Left" style={{ width: 108, height: 84, objectFit: 'cover', borderRadius: 8 }} />}
+              {selectedKyc.faceRightPreview && <img src={selectedKyc.faceRightPreview} alt="Right" style={{ width: 108, height: 84, objectFit: 'cover', borderRadius: 8 }} />}
+            </div>
+            {selectedKyc.status === 'pending' && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
+                {selectedKyc.govApiStatus !== 'matched' && (
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => runGovApiCheck(selectedKyc.id)}>Re-check BD Gov API</button>
+                )}
+                <button type="button" className="btn btn-danger btn-sm" onClick={() => { rejectVerification(selectedKyc.id, 'Retake live frame.'); setSelectedKyc(null) }}>
+                  <XCircle size={15} /> Reject
+                </button>
+                <button type="button" className="btn btn-primary btn-sm" disabled={selectedKyc.govApiStatus !== 'matched'} onClick={() => { approveVerification(selectedKyc.id); setSelectedKyc(null) }}>
+                  <CheckCircle2 size={15} /> Approve Verified Badge
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ADMIN DISPUTE VIEW DETAILS MODAL (Strikes instead of blind refund after 6h!) */}
       {selectedDispute && (() => {
         const room = rooms.find((r) => r.id === selectedDispute.roomId)
+        const seller = accounts.find((a) => a.id === selectedDispute.sellerId)
+        const sellerStrikes = seller?.strikes ?? 0
         return (
           <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setSelectedDispute(null)}>
             <div className="modal-panel" style={{ maxWidth: 820 }} onClick={(e) => e.stopPropagation()}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 14 }}>
-                <div>
-                  <span className="mono" style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                    Case {selectedDispute.id} · Room {selectedDispute.roomId}
-                  </span>
-                  <h2 style={{ fontSize: '1.3rem' }}>{selectedDispute.roomTitle}</h2>
-                </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+                <h2 style={{ fontSize: '1.28rem' }}>{selectedDispute.roomTitle}</h2>
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelectedDispute(null)}><X size={18} /></button>
               </div>
-
-              <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', marginBottom: 16 }}>
+              <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginBottom: 14 }}>
                 <strong>{selectedDispute.reason}:</strong> {selectedDispute.description}
               </p>
 
-              {/* Private Deal Selfies (ADMIN ONLY) */}
-              <div className="grid-2" style={{ gap: 12, marginBottom: 16 }}>
-                <div className="card" style={{ padding: 12 }}>
-                  <strong style={{ fontSize: '0.82rem', color: 'var(--green-900)' }}>Private Buyer Selfie ({selectedDispute.buyerName})</strong>
-                  {room?.buyerSelfie ? (
-                    <img src={room.buyerSelfie} alt="Buyer selfie" style={{ width: '100%', maxHeight: 160, objectFit: 'cover', borderRadius: 8, marginTop: 8 }} />
-                  ) : (
-                    <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 8 }}>No deal-time selfie recorded in this room.</div>
-                  )}
+              {/* Private Selfies */}
+              <div className="grid-2" style={{ gap: 12, marginBottom: 14 }}>
+                <div className="card" style={{ padding: 10 }}>
+                  <strong style={{ fontSize: '0.8rem' }}>Buyer Private Selfie</strong>
+                  {room?.buyerSelfie ? <img src={room.buyerSelfie} alt="Buyer" style={{ width: '100%', maxHeight: 150, objectFit: 'cover', borderRadius: 8, marginTop: 6 }} /> : <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: 6 }}>Not recorded</div>}
                 </div>
-                <div className="card" style={{ padding: 12 }}>
-                  <strong style={{ fontSize: '0.82rem', color: 'var(--gold-700)' }}>Private Seller Selfie ({selectedDispute.sellerName})</strong>
-                  {room?.sellerSelfie ? (
-                    <img src={room.sellerSelfie} alt="Seller selfie" style={{ width: '100%', maxHeight: 160, objectFit: 'cover', borderRadius: 8, marginTop: 8 }} />
-                  ) : (
-                    <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 8 }}>No deal-time selfie recorded in this room.</div>
-                  )}
+                <div className="card" style={{ padding: 10 }}>
+                  <strong style={{ fontSize: '0.8rem' }}>Seller Private Selfie (Strikes: {sellerStrikes}/3)</strong>
+                  {room?.sellerSelfie ? <img src={room.sellerSelfie} alt="Seller" style={{ width: '100%', maxHeight: 150, objectFit: 'cover', borderRadius: 8, marginTop: 6 }} /> : <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: 6 }}>Not recorded</div>}
                 </div>
               </div>
 
-              <div className="grid-2" style={{ gap: 12, marginBottom: 16 }}>
+              {/* Evidence */}
+              <div className="grid-2" style={{ gap: 12, marginBottom: 14 }}>
                 <div className="evidence-col">
                   <div className="evidence-col-head buyer">Buyer Proof ({selectedDispute.buyerEvidence.length})</div>
-                  {selectedDispute.buyerEvidence.map((e) => (
-                    <div key={e.id} className="evidence-item">
-                      <strong>{e.label}</strong>
-                      <span>{e.note}</span>
-                      <small className="mono">{e.fileName}</small>
-                    </div>
-                  ))}
+                  {selectedDispute.buyerEvidence.map((e) => <div key={e.id} className="evidence-item"><strong>{e.label}</strong><span>{e.note}</span></div>)}
                 </div>
                 <div className="evidence-col">
                   <div className="evidence-col-head seller">Seller Proof ({selectedDispute.sellerEvidence.length})</div>
-                  {selectedDispute.sellerEvidence.map((e) => (
-                    <div key={e.id} className="evidence-item">
-                      <strong>{e.label}</strong>
-                      <span>{e.note}</span>
-                      <small className="mono">{e.fileName}</small>
-                    </div>
-                  ))}
+                  {selectedDispute.sellerEvidence.map((e) => <div key={e.id} className="evidence-item"><strong>{e.label}</strong><span>{e.note}</span></div>)}
                 </div>
               </div>
 
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between', paddingTop: 12, borderTop: '1px solid var(--border)' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', paddingTop: 12, borderTop: '1px solid var(--border)' }}>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => exportCasePdf(selectedDispute)}>
-                  <FileText size={15} /> Export Police / Cyber Crime PDF
+                  <FileText size={15} /> Unmasked Police PDF
                 </button>
-                {selectedDispute.status !== 'resolved' ? (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                    <button type="button" className="btn btn-primary btn-sm" onClick={() => { resolveDispute(selectedDispute.id, 'refund_buyer', 'Refunded to buyer after evidence check.'); setSelectedDispute(null) }}>
-                      Refund Buyer
-                    </button>
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => { resolveDispute(selectedDispute.id, 'release_seller', 'Released to seller after proof check.'); setSelectedDispute(null) }}>
-                      Release Seller
-                    </button>
-                    <button type="button" className="btn btn-danger btn-sm" onClick={() => { resolveDispute(selectedDispute.id, 'account_suspended', 'Account suspended & buyer refunded.'); setSelectedDispute(null) }}>
-                      <Ban size={14} /> Suspend &amp; Refund
-                    </button>
-                  </div>
-                ) : (
-                  <span className="pill pill-green">Resolved: {selectedDispute.resolution.replace('_', ' ')}</span>
-                )}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {selectedDispute.status !== 'resolved' && (
+                    <>
+                      <button type="button" className="btn btn-gold btn-sm" onClick={() => { resolveDispute(selectedDispute.id, 'strike_seller', 'Seller at fault — strike issued & rating lowered.'); setSelectedDispute(null) }}>
+                        <ShieldAlert size={14} /> Strike Seller ({sellerStrikes}/3 → {Math.min(3, sellerStrikes + 1)}/3)
+                      </button>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => { resolveDispute(selectedDispute.id, 'release_seller', 'Seller proof valid — closed.'); setSelectedDispute(null) }}>
+                        Dismiss Complaint
+                      </button>
+                      {sellerStrikes >= 2 && (
+                        <button type="button" className="btn btn-danger btn-sm" onClick={() => { resolveDispute(selectedDispute.id, 'account_frozen', '3rd strike reached — account permanently frozen.'); setSelectedDispute(null) }}>
+                          <Ban size={14} /> Recommend Freeze (Permanent)
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
             </div>
           </div>
