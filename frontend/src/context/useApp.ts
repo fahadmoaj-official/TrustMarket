@@ -54,54 +54,65 @@ export interface CreateRoomPayload {
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info'
 
+export interface ActionResult {
+  ok: boolean
+  error?: string
+  requiresEmailVerification?: boolean
+  emailSent?: boolean
+  emailError?: string
+}
+
 export interface AppContextValue extends AppState {
   route: NavRoute
+  dataLoading: boolean
+  refreshFromServer: () => Promise<void>
   setLang: (lang: Lang) => void
   navigate: (route: NavRoute) => void
   canAccessRoom: (room: DealRoom) => boolean
-  openRoom: (roomId: string) => { ok: boolean; error?: string }
-  joinRoomByCode: (code: string) => { ok: boolean; error?: string }
+  openRoom: (roomId: string) => Promise<{ ok: boolean; error?: string }>
+  joinRoomByCode: (code: string) => Promise<{ ok: boolean; error?: string }>
   toast: string | null
   showToast: (msg: string, type?: ToastType) => void
-  login: (email: string, password: string) => { ok: boolean; error?: string }
+  login: (email: string, password: string) => Promise<ActionResult>
   registerAccount: (payload: {
     name: string
     email: string
     phone: string
     city: string
     password: string
-  }) => { ok: boolean; error?: string }
-  logout: () => void
-  submitIdentityVerification: (payload: SubmitIdentityPayload) => string
-  runGovApiCheck: (verificationId: string) => void
-  approveVerification: (id: string) => void
-  rejectVerification: (id: string, note: string) => void
-  issueStrike: (userId: string, reason: string) => void
-  freezeAccountPermanent: (userId: string) => void
-  unfreezeAccount: (userId: string, resetStrikes?: boolean) => void
-  sendRoomInvite: (roomId: string, targetUserId: string) => { ok: boolean; error?: string }
-  markNotificationRead: (notifId: string) => void
-  createDealRoom: (payload: CreateRoomPayload, openAfter?: boolean) => DealRoom | null
-  saveBuyerEntrySelfie: (roomId: string, selfieDataUrl: string) => void
-  acceptAndLockProposal: (roomId: string) => void
-  fundEscrow: (roomId: string, method: 'bKash' | 'SSLCommerz', paymentRef: string) => void
-  submitDeliveryProof: (roomId: string, note: string, fileName: string, previewUrl?: string) => void
-  revealDelivery: (roomId: string) => void
-  autoCloseExpiredRoom: (roomId: string) => void
-  fastForwardInspectionExpiry: (roomId: string) => void
-  toggleChecklistItem: (roomId: string, itemId: string) => void
-  confirmAndRelease: (roomId: string, rating: number, comment: string) => void
-  sendRoomMessage: (roomId: string, text: string, attachment?: { name: string; preview?: string }) => void
+  }) => Promise<ActionResult>
+  verifyEmailOtp: (email: string, otp: string) => Promise<ActionResult>
+  logout: () => Promise<void>
+  submitIdentityVerification: (payload: SubmitIdentityPayload) => Promise<string | null>
+  runGovApiCheck: (verificationId: string) => Promise<void>
+  approveVerification: (id: string) => Promise<void>
+  rejectVerification: (id: string, note: string) => Promise<void>
+  issueStrike: (userId: string, reason: string) => Promise<void>
+  freezeAccountPermanent: (userId: string) => Promise<void>
+  unfreezeAccount: (userId: string, resetStrikes?: boolean) => Promise<void>
+  sendRoomInvite: (roomId: string, targetUserId: string) => Promise<{ ok: boolean; error?: string }>
+  markNotificationRead: (notifId: string) => Promise<void>
+  createDealRoom: (payload: CreateRoomPayload, openAfter?: boolean) => Promise<DealRoom | null>
+  saveBuyerEntrySelfie: (roomId: string, selfieDataUrl: string) => Promise<void>
+  acceptAndLockProposal: (roomId: string) => Promise<void>
+  fundEscrow: (roomId: string, method: 'bKash' | 'SSLCommerz', paymentRef: string) => Promise<void>
+  submitDeliveryProof: (roomId: string, note: string, fileName: string, previewUrl?: string) => Promise<void>
+  revealDelivery: (roomId: string) => Promise<void>
+  autoCloseExpiredRoom: (roomId: string) => Promise<void>
+  fastForwardInspectionExpiry: (roomId: string) => Promise<void>
+  toggleChecklistItem: (roomId: string, itemId: string) => Promise<void>
+  confirmAndRelease: (roomId: string, rating: number, comment: string) => Promise<void>
+  sendRoomMessage: (roomId: string, text: string, attachment?: { name: string; preview?: string }) => Promise<void>
   signalTyping: (roomId: string) => void
   submitRoomDispute: (payload: {
     roomId: string
     reason: string
     description: string
     evidence: Omit<EvidenceItem, 'id' | 'timestamp'>[]
-  }) => { ok: boolean; error?: string }
-  addDisputeEvidence: (disputeId: string, evidence: Omit<EvidenceItem, 'id' | 'timestamp'>) => void
-  resolveDispute: (id: string, resolution: Exclude<DisputeResolution, 'pending'>, adminNote: string) => void
-  resetDemoState: () => void
+  }) => Promise<{ ok: boolean; error?: string }>
+  addDisputeEvidence: (disputeId: string, evidence: Omit<EvidenceItem, 'id' | 'timestamp'>) => Promise<void>
+  resolveDispute: (id: string, resolution: Exclude<DisputeResolution, 'pending'>, adminNote: string) => Promise<void>
+  resetDemoState: () => Promise<void>
   pendingVerificationCount: number
   openDisputeCount: number
   activeUserCount: number

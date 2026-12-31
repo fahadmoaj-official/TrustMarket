@@ -29,9 +29,9 @@ export function RoomsPage() {
   const [joinError, setJoinError] = useState('')
   const [showCreate, setShowCreate] = useState(false)
 
-  const handleJoin = (e: React.FormEvent) => {
+  const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault()
-    const res = joinRoomByCode(joinCode)
+    const res = await joinRoomByCode(joinCode)
     if (!res.ok) setJoinError(res.error ?? 'Cannot open this room.')
   }
 
@@ -90,8 +90,8 @@ export function RoomsPage() {
                 key={room.id}
                 className="card card-pad room-list-row"
                 style={{ cursor: allowed ? 'pointer' : 'not-allowed', opacity: allowed ? 1 : 0.72 }}
-                onClick={() => {
-                  const res = openRoom(room.id)
+                onClick={async () => {
+                  const res = await openRoom(room.id)
                   if (!res.ok) setJoinError(res.error ?? '')
                 }}
               >

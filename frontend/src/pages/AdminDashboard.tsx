@@ -96,7 +96,7 @@ export function AdminDashboard() {
             {navItems.find((n) => n.id === section)?.label}
           </h1>
         </div>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={resetDemoState}>Reset Demo</button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => void resetDemoState()}>Refresh Database</button>
       </div>
 
       {section === 'overview' && (

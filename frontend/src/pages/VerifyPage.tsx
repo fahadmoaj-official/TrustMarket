@@ -185,8 +185,8 @@ export function VerifyPage() {
     setStep('nid_front')
   }
 
-  const handleFinalSubmit = () => {
-    const id = submitIdentityVerification({
+  const handleFinalSubmit = async () => {
+    const id = await submitIdentityVerification({
       name: name.trim(),
       email: email.trim(),
       phone: phone.trim(),
@@ -199,8 +199,10 @@ export function VerifyPage() {
       faceRightPreview: faceShots.right,
       livenessChecks: ['Center Look & Blink', 'Left Angle', 'Right Angle'],
     })
-    setSubmittedId(id)
-    setStep('done')
+    if (id) {
+      setSubmittedId(id)
+      setStep('done')
+    }
   }
 
   return (
@@ -428,7 +430,7 @@ export function VerifyPage() {
                 </button>
               )}
               <button type="button" className="btn btn-primary" onClick={() => navigate('rooms')}>Open Deal Rooms</button>
-              <button type="button" className="btn btn-secondary" onClick={() => { resetDemoState(); setStep('profile') }}>Reset Demo</button>
+              <button type="button" className="btn btn-secondary" onClick={() => { void resetDemoState(); setStep('profile') }}>Refresh Status</button>
             </div>
           </div>
         )}

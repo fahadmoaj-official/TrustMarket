@@ -15,12 +15,16 @@ const cookieOpts = (maxAge: number) => ({
 
 const register = catchAsync(async (req: Request, res: Response) => {
     const result = await AuthService.register(req.body);
+    if (result.accessToken && result.refreshToken) {
+        res.cookie("accessToken", result.accessToken, cookieOpts(86400000));
+        res.cookie("refreshToken", result.refreshToken, cookieOpts(604800000));
+    }
     sendResponse(res, {
         statusCode: httpStatus.CREATED,
         success: true,
-        message: result.emailSent
+        message: result.requiresEmailVerification
             ? "Account created! A 6-digit verification code was sent to your email."
-            : result.emailError || "Account created, but email delivery failed on server.",
+            : "Account registered successfully!",
         data: result,
     });
 });

@@ -1,9 +1,11 @@
 import { Router } from "express";
 import httpStatus from "http-status";
 import {
+    AccountState,
     DealStatus,
     DisputeResolution,
     EvidenceType,
+    NotificationType,
     Role,
     SenderRole,
 } from "../../../generated/prisma/enums";
@@ -11,6 +13,7 @@ import { prisma } from "../../lib/prisma";
 import { auth } from "../../middleware/checkAuth";
 import { AppError } from "../../utils/AppError";
 import { catchAsync } from "../../utils/catchAsync";
+import { computeReliabilityScore } from "../../utils/reliability";
 import { sendResponse } from "../../utils/sendResponse";
 
 const router = Router();
@@ -92,7 +95,12 @@ router.get(
         const disputes = await prisma.disputeRecord.findMany({
             where: { OR: [{ buyerId: userId }, { sellerId: userId }] },
             orderBy: { createdAt: "desc" },
-            include: { room: { select: { code: true, title: true, price: true } }, evidenceItems: true },
+            include: {
+                room: { select: { id: true, code: true, title: true, price: true, category: true, autoReleased: true } },
+                buyer: { select: { id: true, name: true, username: true, strikes: true } },
+                seller: { select: { id: true, name: true, username: true, strikes: true } },
+                evidenceItems: true,
+            },
         });
         sendResponse(res, {
             statusCode: httpStatus.OK,
@@ -111,7 +119,7 @@ router.get(
         const disputes = await prisma.disputeRecord.findMany({
             orderBy: { createdAt: "desc" },
             include: {
-                room: { select: { code: true, title: true, price: true, autoReleased: true, sellerSelfieUrl: true, buyerSelfieUrl: true } },
+                room: { select: { id: true, code: true, title: true, price: true, category: true, autoReleased: true, sellerSelfieUrl: true, buyerSelfieUrl: true } },
                 buyer: { select: { id: true, name: true, username: true, strikes: true } },
                 seller: { select: { id: true, name: true, username: true, strikes: true } },
                 evidenceItems: true,
@@ -161,7 +169,7 @@ router.post(
     }),
 );
 
-// Admin resolves dispute (supports 3-strike & freeze actions)
+// Admin resolves dispute (updates room status, issues strikes / freezes account in DB!)
 router.patch(
     "/:id/resolve",
     auth(Role.ADMIN),
@@ -170,14 +178,82 @@ router.patch(
             resolution: DisputeResolution;
             adminNote?: string;
         };
+        const existing = await prisma.disputeRecord.findUnique({ where: { id: String(req.params.id) } });
+        if (!existing) throw new AppError(httpStatus.NOT_FOUND, "Dispute not found.");
+
+        const note = String(adminNote || "Resolved by Admin");
         const updated = await prisma.disputeRecord.update({
-            where: { id: String(req.params.id) },
-            data: { status: "RESOLVED", resolution, adminNote: adminNote || null },
+            where: { id: existing.id },
+            data: { status: "RESOLVED", resolution, adminNote: note },
         });
+
+        const nextRoomStatus =
+            resolution === DisputeResolution.REFUND_BUYER
+                ? DealStatus.REFUNDED
+                : resolution === DisputeResolution.ACCOUNT_FROZEN
+                    ? DealStatus.HELD
+                    : DealStatus.COMPLETED;
+
+        await prisma.dealRoom.update({
+            where: { id: existing.roomId },
+            data: { status: nextRoomStatus, closedReason: `Admin resolution: ${resolution} — ${note}` },
+        });
+
+        if (resolution === DisputeResolution.STRIKE_SELLER || resolution === DisputeResolution.STRIKE_BUYER) {
+            const targetId = resolution === DisputeResolution.STRIKE_SELLER ? existing.sellerId : existing.buyerId;
+            const target = await prisma.user.findUnique({ where: { id: targetId } });
+            if (target && target.role !== Role.ADMIN) {
+                const strikeNum = Math.min(3, target.strikes + 1);
+                const score = computeReliabilityScore({
+                    verified: target.verificationStatus === "VERIFIED",
+                    successfulSales: target.successfulSales,
+                    successfulPurchases: target.successfulPurchases,
+                    disputeCount: target.disputeCount + 1,
+                    refundCount: target.refundCount,
+                    avgRating: target.avgRating,
+                    createdAt: target.createdAt,
+                    strikes: strikeNum,
+                });
+                await prisma.strikeLog.create({
+                    data: { userId: target.id, adminId: req.user!.userId, strikeNum, reason: note },
+                });
+                await prisma.user.update({
+                    where: { id: target.id },
+                    data: { strikes: strikeNum, disputeCount: { increment: 1 }, reliabilityScore: score },
+                });
+                await prisma.notification.create({
+                    data: {
+                        toUserId: target.id,
+                        fromName: "TrustMarket Compliance",
+                        type: NotificationType.WARNING,
+                        title: `Strike ${strikeNum}/3 Issued`,
+                        message: note,
+                    },
+                });
+            }
+        }
+
+        if (resolution === DisputeResolution.ACCOUNT_FROZEN) {
+            await prisma.user.update({
+                where: { id: existing.sellerId },
+                data: { accountState: AccountState.FROZEN, onlineNow: false },
+            });
+        }
+
+        await prisma.auditLog.create({
+            data: {
+                actorId: req.user!.userId,
+                actorName: req.user!.name,
+                action: `Resolved dispute ${existing.id} (${resolution})`,
+                target: existing.roomId,
+                category: "dispute",
+            },
+        });
+
         sendResponse(res, {
             statusCode: httpStatus.OK,
             success: true,
-            message: "Dispute resolved.",
+            message: "Dispute resolved & saved to database.",
             data: updated,
         });
     }),

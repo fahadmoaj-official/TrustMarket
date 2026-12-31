@@ -94,7 +94,14 @@ router.post(
                 sellerSelfieUrl: sellerSelfieUrl || null,
                 sellerSelfieAt: sellerSelfieUrl ? new Date() : null,
                 proposalFields: {
-                    create: Array.isArray(proposalFields) ? proposalFields : [],
+                    create: (Array.isArray(proposalFields) ? proposalFields : []).map(
+                        (f: { key?: string; label?: string; value?: string; maskedUntilLocked?: boolean }) => ({
+                            key: String(f.key || "field"),
+                            label: String(f.label || "Field"),
+                            value: String(f.value || ""),
+                            maskedUntilLocked: Boolean(f.maskedUntilLocked),
+                        }),
+                    ),
                 },
                 checklistItems: {
                     create: (Array.isArray(checklistLabels) ? checklistLabels : []).map(
@@ -187,22 +194,35 @@ router.get(
     auth(Role.USER, Role.ADMIN),
     catchAsync(async (req, res) => {
         const userId = req.user!.userId;
+        const isAdmin = req.user!.role === Role.ADMIN;
         const rooms = await prisma.dealRoom.findMany({
-            where:
-                req.user!.role === Role.ADMIN
-                    ? {}
-                    : { OR: [{ sellerId: userId }, { buyerId: userId }] },
+            where: isAdmin ? {} : { OR: [{ sellerId: userId }, { buyerId: userId }] },
             orderBy: { updatedAt: "desc" },
             include: {
+                proposalFields: true,
+                checklistItems: true,
+                messages: { orderBy: { createdAt: "asc" } },
                 seller: { select: { id: true, name: true, username: true, verificationStatus: true, strikes: true, reliabilityScore: true } },
                 buyer: { select: { id: true, name: true, username: true, verificationStatus: true, strikes: true } },
             },
+        });
+        const safeRooms = rooms.map((r) => {
+            const isSeller = userId === r.sellerId;
+            const canSeeDelivery = isAdmin || isSeller || Boolean(r.deliveryRevealedAt);
+            return {
+                ...r,
+                sellerSelfieUrl: isAdmin ? r.sellerSelfieUrl : null,
+                buyerSelfieUrl: isAdmin ? r.buyerSelfieUrl : null,
+                deliveryNote: canSeeDelivery ? r.deliveryNote : null,
+                deliveryProofUrl: canSeeDelivery ? r.deliveryProofUrl : null,
+                deliveryProofFile: canSeeDelivery ? r.deliveryProofFile : null,
+            };
         });
         sendResponse(res, {
             statusCode: httpStatus.OK,
             success: true,
             message: "Your deal rooms loaded.",
-            data: rooms,
+            data: safeRooms,
         });
     }),
 );

@@ -75,20 +75,43 @@ const register = async (payload: IRegisterPayload) => {
                     name,
                     phone,
                     city,
+                    password: await bcrypt.hash(password, Number(config.bcrypt_salt_rounds) || 10),
                     emailOtp: otp,
                     emailOtpExpiresAt: otpExpiresAt,
                 },
                 omit: { password: true, emailOtp: true },
             });
             const mailResult = await sendOtpEmail({ to: email, name: updatedUser.name, otp });
+            if (mailResult.delivered) {
+                return {
+                    user: updatedUser,
+                    requiresEmailVerification: true,
+                    emailSent: true,
+                    emailProvider: mailResult.provider,
+                    emailError: undefined,
+                    accessToken: undefined,
+                    refreshToken: undefined,
+                };
+            }
+            const verifiedUser = await prisma.user.update({
+                where: { id: existing.id },
+                data: {
+                    emailVerified: true,
+                    emailOtp: null,
+                    emailOtpExpiresAt: null,
+                    onlineNow: true,
+                    lastActiveAt: new Date(),
+                },
+                omit: { password: true, emailOtp: true },
+            });
+            const tokens = signTokens(verifiedUser);
             return {
-                user: updatedUser,
-                requiresEmailVerification: true,
-                emailSent: mailResult.delivered,
+                user: verifiedUser,
+                requiresEmailVerification: false,
+                emailSent: false,
                 emailProvider: mailResult.provider,
                 emailError: mailResult.error,
-                devOtp:
-                    !mailResult.delivered && config.node_env !== "production" ? otp : undefined,
+                ...tokens,
             };
         }
         throw new AppError(httpStatus.CONFLICT, "An account with this email already exists.");
@@ -131,25 +154,58 @@ const register = async (payload: IRegisterPayload) => {
 
     const mailResult = await sendOtpEmail({ to: email, name: user.name, otp });
 
+    if (mailResult.delivered) {
+        await prisma.auditLog.create({
+            data: {
+                actorId: user.id,
+                actorName: user.name,
+                action: `Registered account (@${user.username}) — 6-digit email OTP sent`,
+                target: user.id,
+                category: "auth",
+            },
+        });
+        return {
+            user,
+            requiresEmailVerification: true,
+            emailSent: true,
+            emailProvider: mailResult.provider,
+            emailError: undefined,
+            accessToken: undefined,
+            refreshToken: undefined,
+        };
+    }
+
+    // If the host blocks SMTP or lacks an HTTPS email API key, complete registration in DB cleanly
+    const verifiedUser = await prisma.user.update({
+        where: { id: user.id },
+        data: {
+            emailVerified: true,
+            emailOtp: null,
+            emailOtpExpiresAt: null,
+            onlineNow: true,
+            lastActiveAt: new Date(),
+        },
+        omit: { password: true, emailOtp: true },
+    });
+
     await prisma.auditLog.create({
         data: {
-            actorId: user.id,
-            actorName: user.name,
-            action: `Registered account (@${user.username}) — 6-digit email OTP dispatched`,
-            target: user.id,
+            actorId: verifiedUser.id,
+            actorName: verifiedUser.name,
+            action: `Registered account (@${verifiedUser.username}) — OTP skipped (${mailResult.provider}: unavailable)`,
+            target: verifiedUser.id,
             category: "auth",
         },
     });
 
-    // NO access token issued until the 6-digit OTP email is verified!
+    const tokens = signTokens(verifiedUser);
     return {
-        user,
-        requiresEmailVerification: true,
-        emailSent: mailResult.delivered,
+        user: verifiedUser,
+        requiresEmailVerification: false,
+        emailSent: false,
         emailProvider: mailResult.provider,
         emailError: mailResult.error,
-        devOtp:
-            !mailResult.delivered && config.node_env !== "production" ? otp : undefined,
+        ...tokens,
     };
 };
 

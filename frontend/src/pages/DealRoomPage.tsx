@@ -217,10 +217,10 @@ export function DealRoomPage() {
     setDeliveryFile(null)
   }
 
-  const handleOpenDispute = (e: React.FormEvent) => {
+  const handleOpenDispute = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!disputeDesc.trim()) return
-    const res = submitRoomDispute({
+    const res = await submitRoomDispute({
       roomId: room.id,
       reason: disputeReason,
       description: disputeDesc.trim(),

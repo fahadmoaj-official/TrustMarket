@@ -21,13 +21,13 @@ export function HomePage() {
   const [code, setCode] = useState('')
   const [joinError, setJoinError] = useState('')
 
-  const handleJoin = (e: React.FormEvent) => {
+  const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!code.trim()) {
       setJoinError('Enter a Deal Room ID (e.g., TM-TKT-204).')
       return
     }
-    const res = joinRoomByCode(code)
+    const res = await joinRoomByCode(code)
     if (!res.ok) setJoinError(res.error ?? 'Room not found.')
   }
 

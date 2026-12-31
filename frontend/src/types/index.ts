@@ -125,7 +125,8 @@ export type DealStatus =
   | 'held'
 
 export interface DealRoom {
-  id: string
+  id: string // Human-readable Room Code (e.g. TM-TKT-309)
+  dbId?: string // PostgreSQL CUID for mutations
   category: DealCategory
   title: string
   price: number

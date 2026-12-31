@@ -60,14 +60,14 @@ export function CreateRoomModal({ onClose, stayInDashboard = false }: CreateRoom
     setPendingSelfie(true)
   }
 
-  const finalizeWithSelfie = (sellerSelfie: string) => {
+  const finalizeWithSelfie = async (sellerSelfie: string) => {
     const proposalFields = template.fields.map((f) => ({
       key: f.key,
       label: f.label,
       value: fieldValues[f.key]?.trim() || 'Confirmed inside room',
       maskedUntilLocked: f.maskedUntilLocked,
     }))
-    createDealRoom(
+    const created = await createDealRoom(
       {
         category,
         title: title.trim(),
@@ -81,7 +81,7 @@ export function CreateRoomModal({ onClose, stayInDashboard = false }: CreateRoom
       !stayInDashboard,
     )
     setPendingSelfie(false)
-    onClose()
+    if (created) onClose()
   }
 
   if (pendingSelfie) {
