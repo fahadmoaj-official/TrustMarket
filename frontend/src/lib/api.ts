@@ -1,6 +1,13 @@
-export const API_BASE =
-  (import.meta.env.VITE_API_URL as string | undefined) ||
-  'http://localhost:5050/api/v1'
+function normalizeApiBase(raw?: string): string {
+  const cleaned = (raw || 'https://trustmarket-oppt.onrender.com/api/v1')
+    .trim()
+    .replace(/\/+$/, '')
+  if (!cleaned) return 'https://trustmarket-oppt.onrender.com/api/v1'
+  return /\/api\/v\d+$/i.test(cleaned) ? cleaned : `${cleaned}/api/v1`
+}
+
+export const API_BASE = normalizeApiBase(import.meta.env.VITE_API_URL as string | undefined)
+export const BACKEND_ORIGIN = API_BASE.replace(/\/api\/v\d+$/i, '')
 
 const ACCESS_KEY = 'trustmarket_access_token'
 const REFRESH_KEY = 'trustmarket_refresh_token'
