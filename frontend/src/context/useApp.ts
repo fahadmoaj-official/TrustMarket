@@ -1,13 +1,13 @@
 import { createContext, useContext } from 'react'
 import type {
-  AccountRole,
   AuditLog,
-  DisputeEvidence,
-  DisputeReport,
+  DealCategory,
+  DealRoom,
+  DisputeRecord,
   DisputeResolution,
+  EvidenceItem,
   NavRoute,
-  Order,
-  Product,
+  ProposalField,
   UserProfile,
   VerificationSubmission,
 } from '../types'
@@ -16,9 +16,9 @@ export interface AppState {
   isAuthenticated: boolean
   user: UserProfile
   accounts: UserProfile[]
-  products: Product[]
-  orders: Order[]
-  disputes: DisputeReport[]
+  rooms: DealRoom[]
+  activeRoomId: string | null
+  disputes: DisputeRecord[]
   verifications: VerificationSubmission[]
   auditLogs: AuditLog[]
 }
@@ -35,60 +35,57 @@ export interface SubmitIdentityPayload {
   livenessChecks: string[]
 }
 
-export interface SubmitSellerShopPayload {
-  shopName: string
-  shopCategory: string
-  pickupAddress: string
-  tradeLicense?: string
-  tinNumber?: string
+export interface CreateRoomPayload {
+  category: DealCategory
+  title: string
+  price: number
+  deliveryWindow: string
+  proposalFields: ProposalField[]
+  checklistLabels: string[]
 }
 
 export interface AppContextValue extends AppState {
   route: NavRoute
   navigate: (route: NavRoute) => void
+  openRoom: (roomId: string) => void
+  joinRoomByCode: (code: string) => { ok: boolean; error?: string }
   toast: string | null
   showToast: (msg: string) => void
-  login: (email: string, password: string) => { ok: boolean; error?: string; role?: AccountRole }
+  login: (email: string, password: string) => { ok: boolean; error?: string }
   registerAccount: (payload: {
     name: string
     email: string
     phone: string
     city: string
     password: string
-    role: 'client' | 'buyer' | 'seller'
   }) => { ok: boolean; error?: string }
   logout: () => void
   submitIdentityVerification: (payload: SubmitIdentityPayload) => string
-  submitSellerShopRequest: (payload: SubmitSellerShopPayload) => string
   approveVerification: (id: string) => void
   rejectVerification: (id: string, note: string) => void
   toggleSuspendAccount: (userId: string) => void
-  placeEscrowOrder: (product: Product, quantity: number) => Order | null
-  sellerShipOrder: (orderId: string, courierName: string, trackingCode: string) => void
-  advanceOrderToInspection: (orderId: string) => void
-  confirmOrderDelivery: (orderId: string) => void
-  submitDispute: (payload: {
-    orderId: string
+  createDealRoom: (payload: CreateRoomPayload) => DealRoom | null
+  acceptAndLockProposal: (roomId: string) => void
+  fundEscrow: (roomId: string) => void
+  submitDeliveryProof: (roomId: string, note: string, fileName: string) => void
+  toggleChecklistItem: (roomId: string, itemId: string) => void
+  confirmAndRelease: (roomId: string, rating: number, comment: string) => void
+  sendRoomMessage: (roomId: string, text: string) => void
+  submitRoomDispute: (payload: {
+    roomId: string
     reason: string
     description: string
-    evidence: DisputeEvidence[]
+    evidence: Omit<EvidenceItem, 'id' | 'timestamp'>[]
   }) => void
+  addDisputeEvidence: (
+    disputeId: string,
+    evidence: Omit<EvidenceItem, 'id' | 'timestamp'>,
+  ) => void
   resolveDispute: (
     id: string,
     resolution: Exclude<DisputeResolution, 'pending'>,
     adminNote: string,
   ) => void
-  addSellerProduct: (payload: {
-    title: string
-    category: string
-    price: number
-    stock: number
-    description: string
-    deliveryDays: string
-    image: string
-  }) => void
-  updateSellerProduct: (id: string, patch: Partial<Pick<Product, 'price' | 'stock' | 'active'>>) => void
-  deleteSellerProduct: (id: string) => void
   resetDemoState: () => void
   pendingVerificationCount: number
   openDisputeCount: number

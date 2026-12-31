@@ -80,12 +80,7 @@ export function DashboardShell({
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {user.name}
               </span>
-              {user.verificationStatus === 'verified' && (
-                <VerifiedBadge
-                  size={15}
-                  variant={user.sellerStatus === 'verified' ? 'seller' : 'buyer'}
-                />
-              )}
+              {user.verificationStatus === 'verified' && <VerifiedBadge size={15} />}
             </div>
             <div style={{ fontSize: '0.73rem', color: '#A7F3D0', fontWeight: 600 }}>
               {roleLabel}
@@ -116,9 +111,9 @@ export function DashboardShell({
           <button
             type="button"
             className="dash-nav-item"
-            onClick={() => navigate('marketplace')}
+            onClick={() => navigate('rooms')}
           >
-            Browse Marketplace
+            Deal Rooms
           </button>
           <button
             type="button"

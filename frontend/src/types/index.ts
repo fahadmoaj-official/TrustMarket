@@ -1,12 +1,15 @@
 export type NavRoute =
   | 'home'
-  | 'marketplace'
-  | 'verify'
+  | 'rooms'
+  | 'room'
   | 'disputes'
+  | 'verify'
   | 'login'
   | 'dashboard'
 
-export type AccountRole = 'admin' | 'buyer' | 'seller' | 'client'
+export type AccountRole = 'admin' | 'user'
+
+export type DealCategory = 'tickets' | 'subscriptions'
 
 export type VerificationStatus =
   | 'unverified'
@@ -15,7 +18,27 @@ export type VerificationStatus =
   | 'rejected'
   | 'suspended'
 
-export type SellerStatus = 'none' | 'pending' | 'verified'
+export interface ReviewItem {
+  id: string
+  fromName: string
+  fromVerified: boolean
+  rating: number
+  comment: string
+  category: DealCategory
+  date: string
+}
+
+export interface ReliabilityStats {
+  score: number // 0 - 100
+  successfulSales: number
+  successfulPurchases: number
+  disputeCount: number
+  refundCount: number
+  verifiedReviewsCount: number
+  avgRating: number
+  accountAgeMonths: number
+  accountAgeLabel: string
+}
 
 export interface UserProfile {
   id: string
@@ -29,115 +52,101 @@ export interface UserProfile {
   accountState?: 'active' | 'suspended'
   nidMasked: string
   verificationStatus: VerificationStatus
-  sellerStatus: SellerStatus
-  shopName?: string
-  shopCategory?: string
-  pickupAddress?: string
-  tradeLicense?: string
-  tinNumber?: string
   verifiedAt?: string
   joinedAt: string
-  totalOrders?: number
-  totalSpentOrEarned?: number
   lastActive?: string
+  reliability: ReliabilityStats
+  reviews: ReviewItem[]
 }
 
-export interface ProductReview {
+export interface ProposalField {
+  key: string
+  label: string
+  value: string
+  maskedUntilLocked?: boolean
+}
+
+export interface ChecklistItem {
   id: string
-  authorName: string
-  authorVerified: boolean
-  rating: number
-  comment: string
-  date: string
+  label: string
+  checked: boolean
 }
 
-export interface Product {
+export interface ChatMessage {
   id: string
-  title: string
-  category: string
-  price: number
-  originalPrice?: number
-  description: string
-  image: string
-  stock: number
-  rating: number
-  reviewCount: number
-  location: string
-  sellerId: string
-  sellerName: string
-  sellerVerified: boolean
-  sellerSince: string
-  deliveryDays: string
-  specs: string[]
-  reviews: ProductReview[]
-  active?: boolean
+  senderId: string
+  senderName: string
+  senderRole: 'buyer' | 'seller' | 'system'
+  text: string
+  timestamp: string
 }
 
-export type OrderStatus =
-  | 'escrow_held'
-  | 'seller_notified'
-  | 'shipped'
-  | 'inspection'
+export interface EvidenceItem {
+  id: string
+  submittedByRole: 'buyer' | 'seller'
+  submittedByName: string
+  label: string
+  fileName: string
+  type: 'screenshot' | 'document' | 'video' | 'receipt'
+  note: string
+  timestamp: string
+}
+
+export type DealStatus =
+  | 'proposal_draft'
+  | 'proposal_locked'
+  | 'escrow_funded'
+  | 'delivered'
   | 'completed'
   | 'disputed'
   | 'refunded'
 
-export interface Order {
-  id: string
-  transactionId: string
-  productId: string
-  productTitle: string
-  productImage: string
-  quantity: number
-  unitPrice: number
-  totalAmount: number
-  escrowFee: number
-  buyerId: string
-  buyerName: string
-  buyerVerified: boolean
+export interface DealRoom {
+  id: string // e.g., TM-TKT-204
+  category: DealCategory
+  title: string
+  price: number
+  deliveryWindow: string
+  providerName: string // Authorized payment provider
+  status: DealStatus
   sellerId: string
   sellerName: string
   sellerVerified: boolean
-  status: OrderStatus
-  trackingCode: string
-  courierName: string
+  buyerId: string | null
+  buyerName: string | null
+  buyerVerified: boolean
+  proposalFields: ProposalField[]
+  checklist: ChecklistItem[]
+  deliveryNote?: string
+  deliveryProofFile?: string
+  messages: ChatMessage[]
+  buyerEvidence: EvidenceItem[]
+  sellerEvidence: EvidenceItem[]
+  buyerRating?: number
+  buyerReviewComment?: string
   createdAt: string
   updatedAt: string
-  inspectionDeadlineHours: number
-  timeline: {
-    label: string
-    time: string
-    done: boolean
-    active?: boolean
-  }[]
 }
 
-export interface DisputeEvidence {
-  id: string
-  name: string
-  type: 'image' | 'screenshot' | 'video' | 'receipt'
-  size: string
-}
-
-export type DisputeStatus = 'submitted' | 'investigating' | 'resolved'
+export type DisputeStatus = 'open' | 'investigating' | 'resolved'
 export type DisputeResolution =
   | 'pending'
   | 'refund_buyer'
   | 'release_seller'
   | 'account_suspended'
 
-export interface DisputeReport {
+export interface DisputeRecord {
   id: string
-  orderId: string
-  transactionId: string
-  productTitle: string
+  roomId: string
+  roomTitle: string
+  category: DealCategory
   amount: number
-  reporterName: string
-  reporterRole: 'Buyer' | 'Seller'
-  againstName: string
   reason: string
   description: string
-  evidence: DisputeEvidence[]
+  buyerName: string
+  sellerName: string
+  buyerEvidence: EvidenceItem[]
+  sellerEvidence: EvidenceItem[]
   status: DisputeStatus
   resolution: DisputeResolution
   adminNote?: string
@@ -160,11 +169,6 @@ export interface VerificationSubmission {
   selfiePreview?: string
   livenessChecks: string[]
   matchScore: number
-  requestType: 'identity' | 'seller_shop'
-  shopName?: string
-  shopCategory?: string
-  tradeLicense?: string
-  tinNumber?: string
   status: 'pending' | 'approved' | 'rejected'
   submittedAt: string
   slaHours: string
@@ -176,6 +180,6 @@ export interface AuditLog {
   actor: string
   action: string
   target: string
-  category: 'verification' | 'escrow' | 'dispute' | 'security' | 'auth'
+  category: 'escrow' | 'dispute' | 'verification' | 'room' | 'auth'
   timestamp: string
 }

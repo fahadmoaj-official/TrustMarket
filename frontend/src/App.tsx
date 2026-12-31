@@ -4,10 +4,11 @@ import { Navbar } from './components/Navbar'
 import { AppProvider } from './context/AppContext'
 import { useApp } from './context/useApp'
 import { AdminDashboard } from './pages/AdminDashboard'
+import { DealRoomPage } from './pages/DealRoomPage'
 import { DisputesPage } from './pages/DisputesPage'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
-import { MarketplacePage } from './pages/MarketplacePage'
+import { RoomsPage } from './pages/RoomsPage'
 import { UserDashboard } from './pages/UserDashboard'
 import { VerifyPage } from './pages/VerifyPage'
 
@@ -19,9 +20,10 @@ function AppShell() {
       <Navbar />
       <main style={{ flex: 1 }}>
         {route === 'home' && <HomePage />}
-        {route === 'marketplace' && <MarketplacePage />}
-        {route === 'verify' && <VerifyPage />}
+        {route === 'rooms' && <RoomsPage />}
+        {route === 'room' && <DealRoomPage />}
         {route === 'disputes' && <DisputesPage />}
+        {route === 'verify' && <VerifyPage />}
         {route === 'login' && <LoginPage />}
         {route === 'dashboard' &&
           (!isAuthenticated ? (

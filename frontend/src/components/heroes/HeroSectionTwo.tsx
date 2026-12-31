@@ -165,9 +165,9 @@ export function HeroSectionTwo() {
           <button
             type="button"
             className="btn btn-secondary btn-lg"
-            onClick={() => navigate('marketplace')}
+            onClick={() => navigate('rooms')}
           >
-            Explore Verified Shop
+            Open Deal Rooms
           </button>
         </div>
       </div>

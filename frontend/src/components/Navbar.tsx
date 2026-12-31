@@ -4,12 +4,11 @@ import { useApp } from '../context/useApp'
 import type { NavRoute } from '../types'
 import { VerifiedBadge } from './VerifiedBadge'
 
-// Admin is intentionally NOT listed in the navbar — owners sign in via Login on the right.
 const NAV_ITEMS: { route: NavRoute; label: string }[] = [
   { route: 'home', label: 'Home' },
-  { route: 'marketplace', label: 'Marketplace' },
-  { route: 'verify', label: 'Verify Identity' },
+  { route: 'rooms', label: 'Deal Rooms' },
   { route: 'disputes', label: 'Disputes' },
+  { route: 'verify', label: 'Verify ID' },
 ]
 
 export function Navbar() {
@@ -32,7 +31,7 @@ export function Navbar() {
             <span className="brand-name">
               Trust<span>Market</span>
             </span>
-            <span className="brand-tag">Trust Before Transaction</span>
+            <span className="brand-tag">Trusted Transaction Layer</span>
           </span>
         </button>
 
@@ -41,7 +40,7 @@ export function Navbar() {
             <button
               key={item.route}
               type="button"
-              className={`nav-link ${route === item.route ? 'active' : ''}`}
+              className={`nav-link ${route === item.route || (item.route === 'rooms' && route === 'room') ? 'active' : ''}`}
               onClick={() => handleNav(item.route)}
             >
               {item.label}
@@ -56,54 +55,23 @@ export function Navbar() {
                 type="button"
                 className="desktop-only pill"
                 style={{
-                  background:
-                    user.role === 'admin'
-                      ? 'var(--green-950)'
-                      : user.verificationStatus === 'verified'
-                        ? 'var(--green-50)'
-                        : 'var(--bg-subtle)',
-                  border:
-                    user.role === 'admin'
-                      ? '1px solid var(--green-800)'
-                      : user.verificationStatus === 'verified'
-                        ? '1px solid var(--green-200)'
-                        : '1px solid var(--border)',
-                  color:
-                    user.role === 'admin'
-                      ? '#D1FAE5'
-                      : user.verificationStatus === 'verified'
-                        ? 'var(--green-900)'
-                        : 'var(--text-secondary)',
+                  background: user.role === 'admin' ? 'var(--green-950)' : 'var(--green-50)',
+                  border: user.role === 'admin' ? '1px solid var(--green-800)' : '1px solid var(--green-200)',
+                  color: user.role === 'admin' ? '#D1FAE5' : 'var(--green-900)',
                   cursor: 'pointer',
                   padding: '7px 13px',
                 }}
                 onClick={() => handleNav('dashboard')}
               >
-                {user.verificationStatus === 'verified' ? (
-                  <VerifiedBadge
-                    size={15}
-                    variant={user.sellerStatus === 'verified' ? 'seller' : 'buyer'}
-                  />
-                ) : (
-                  <User size={14} />
-                )}
+                {user.verificationStatus === 'verified' ? <VerifiedBadge size={15} /> : <User size={14} />}
                 <span>{user.name.split(' ')[0]} · Dashboard</span>
               </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm desktop-only"
-                onClick={logout}
-                aria-label="Sign out"
-              >
+              <button type="button" className="btn btn-secondary btn-sm desktop-only" onClick={logout}>
                 <LogOut size={15} /> Logout
               </button>
             </>
           ) : (
-            <button
-              type="button"
-              className="btn btn-primary btn-sm desktop-only"
-              onClick={() => handleNav('login')}
-            >
+            <button type="button" className="btn btn-primary btn-sm desktop-only" onClick={() => handleNav('login')}>
               <LogIn size={15} /> Login
             </button>
           )}
@@ -132,34 +100,17 @@ export function Navbar() {
               {item.label}
             </button>
           ))}
-
           {isAuthenticated ? (
             <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => handleNav('dashboard')}
-              >
-                Open {user.role.toUpperCase()} Dashboard
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => handleNav('dashboard')}>
+                Open Dashboard
               </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => {
-                  logout()
-                  setMenuOpen(false)
-                }}
-              >
-                <LogOut size={15} /> Sign Out
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => { logout(); setMenuOpen(false) }}>
+                Sign Out
               </button>
             </div>
           ) : (
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              style={{ marginTop: 8 }}
-              onClick={() => handleNav('login')}
-            >
+            <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 8 }} onClick={() => handleNav('login')}>
               <LogIn size={15} /> Login / Register
             </button>
           )}

@@ -1,250 +1,165 @@
 import {
-  AlertTriangle,
   CheckCircle2,
   FileImage,
   FileText,
   Film,
-  Paperclip,
+  Plus,
   Scale,
-  ShieldAlert,
 } from 'lucide-react'
 import { useState } from 'react'
 import { useApp } from '../context/useApp'
 import { formatBDT } from '../data/seed'
-import type { DisputeEvidence } from '../types'
+import type { EvidenceItem } from '../types'
 
-const REASONS = [
-  'Item does not match verified listing / serial mismatch',
-  'Counterfeit or damaged product received',
-  'Seller failed to dispatch within policy window',
-  'Payment or quantity discrepancy',
-  'Suspected fraudulent behavior',
-]
+function evidenceIcon(type: EvidenceItem['type']) {
+  if (type === 'video') return <Film size={14} />
+  if (type === 'receipt' || type === 'document') return <FileText size={14} />
+  return <FileImage size={14} />
+}
 
 export function DisputesPage() {
-  const { orders, disputes, submitDispute } = useApp()
+  const { disputes, addDisputeEvidence, user, openRoom } = useApp()
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [evRole, setEvRole] = useState<'buyer' | 'seller'>('seller')
+  const [evLabel, setEvLabel] = useState('')
+  const [evFile, setEvFile] = useState('delivery-proof.png')
+  const [evNote, setEvNote] = useState('')
 
-  const [orderId, setOrderId] = useState(orders[0]?.id ?? '')
-  const [reason, setReason] = useState(REASONS[0])
-  const [description, setDescription] = useState('')
-  const [evidence, setEvidence] = useState<DisputeEvidence[]>([
-    { id: 'EV-DEMO-1', name: 'delivery-seal-photo.jpg', type: 'image', size: '1.6 MB' },
-  ])
-
-  const handleFileAttach = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files ?? [])
-    if (!files.length) return
-    const mapped: DisputeEvidence[] = files.map((file, idx) => ({
-      id: `EV-${Date.now()}-${idx}`,
-      name: file.name,
-      type: file.type.startsWith('video')
-        ? 'video'
-        : file.name.toLowerCase().includes('receipt')
-          ? 'receipt'
-          : file.type.startsWith('image')
-            ? 'image'
-            : 'screenshot',
-      size: `${Math.max(0.1, file.size / (1024 * 1024)).toFixed(1)} MB`,
-    }))
-    setEvidence((prev) => [...prev, ...mapped])
-  }
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleAdd = (e: React.FormEvent, disputeId: string) => {
     e.preventDefault()
-    if (!orderId || !description.trim()) return
-    submitDispute({ orderId, reason, description: description.trim(), evidence })
-    setDescription('')
-  }
-
-  const evidenceIcon = (type: DisputeEvidence['type']) => {
-    if (type === 'video') return <Film size={14} />
-    if (type === 'receipt') return <FileText size={14} />
-    return <FileImage size={14} />
+    if (!evLabel.trim() || !evNote.trim()) return
+    addDisputeEvidence(disputeId, {
+      submittedByRole: evRole,
+      submittedByName: user.name === 'Guest Visitor' ? (evRole === 'seller' ? 'Seller Party' : 'Buyer Party') : user.name,
+      label: evLabel.trim(),
+      fileName: evFile.trim() || 'evidence.png',
+      type: evFile.endsWith('.mp4') ? 'video' : evFile.endsWith('.pdf') ? 'receipt' : 'screenshot',
+      note: evNote.trim(),
+    })
+    setSelectedId(null)
+    setEvLabel('')
+    setEvNote('')
   }
 
   return (
-    <section className="section" style={{ paddingTop: 42 }}>
-      <div className="container">
-        <div style={{ marginBottom: 28 }}>
+    <section className="section" style={{ paddingTop: 40 }}>
+      <div className="container" style={{ maxWidth: 1080 }}>
+        <div style={{ marginBottom: 26 }}>
           <span className="eyebrow">
-            <Scale size={14} /> Fraud Reporting &amp; Dispute Resolution
+            <Scale size={14} /> Evidence-Based Dispute Center
           </span>
-          <h1 style={{ fontSize: 'clamp(1.75rem, 3vw, 2.3rem)', marginBottom: 6 }}>
-            Report Fraud &amp; Track Disputes
+          <h1 style={{ fontSize: 'clamp(1.7rem, 2.8vw, 2.2rem)', marginBottom: 6 }}>
+            Dual-Party Evidence Review
           </h1>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.94rem', maxWidth: 680 }}>
-            Every complaint is linked directly to its order and escrow transaction. Submitting a report immediately freezes payment release while our admin investigators review evidence.
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', maxWidth: 680 }}>
+            Both parties have an equal voice. If a buyer reports an issue, they attach evidence — and the seller submits delivery proof before an admin resolves the escrow hold.
           </p>
         </div>
 
-        <div className="grid-2" style={{ alignItems: 'start', gap: 24 }}>
-          {/* Submit Report Form */}
-          <form onSubmit={handleSubmit} className="card card-pad" style={{ display: 'grid', gap: 15 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div className="icon-box" style={{ background: 'var(--danger-50)', borderColor: '#fecaca', color: 'var(--danger-600)', marginBottom: 0 }}>
-                <ShieldAlert size={20} />
-              </div>
-              <div>
-                <h2 style={{ fontSize: '1.15rem' }}>File a Fraud / Dispute Report</h2>
-                <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                  Escrow funds stay frozen until resolution.
-                </p>
-              </div>
-            </div>
-
-            <div className="field">
-              <label htmlFor="d-order">Linked Order &amp; Transaction</label>
-              <select
-                id="d-order"
-                className="select"
-                value={orderId}
-                onChange={(e) => setOrderId(e.target.value)}
-              >
-                {orders.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.id} ({o.transactionId}) — {o.productTitle} · {formatBDT(o.totalAmount)}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="field">
-              <label htmlFor="d-reason">Issue Category</label>
-              <select
-                id="d-reason"
-                className="select"
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-              >
-                {REASONS.map((r) => (
-                  <option key={r} value={r}>{r}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="field">
-              <label htmlFor="d-desc">Detailed Description</label>
-              <textarea
-                id="d-desc"
-                className="textarea"
-                placeholder="Describe what happened, courier condition, serial numbers, or seller messages..."
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="field">
-              <label htmlFor="d-evidence">Supporting Evidence (Images, Screenshots, Videos, Receipts)</label>
-              <label
-                htmlFor="d-evidence"
-                style={{
-                  border: '1.5px dashed var(--border-strong)',
-                  borderRadius: 12,
-                  padding: '14px 16px',
-                  background: 'var(--bg-soft)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  cursor: 'pointer',
-                  fontSize: '0.85rem',
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                <Paperclip size={16} color="var(--green-700)" />
-                <span>Attach photo, screenshot, unboxing video, or payment receipt</span>
-                <input
-                  id="d-evidence"
-                  type="file"
-                  multiple
-                  accept="image/*,video/*,.pdf"
-                  style={{ display: 'none' }}
-                  onChange={handleFileAttach}
-                />
-              </label>
-
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-                {evidence.map((ev) => (
-                  <span key={ev.id} className="pill pill-neutral" style={{ fontSize: '0.73rem' }}>
-                    {evidenceIcon(ev.type)}
-                    {ev.name} ({ev.size})
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            <button type="submit" className="btn btn-danger" style={{ justifySelf: 'start' }}>
-              <AlertTriangle size={16} /> Submit Report &amp; Freeze Escrow
-            </button>
-          </form>
-
-          {/* Existing Disputes Tracker */}
-          <div style={{ display: 'grid', gap: 16 }}>
-            <h2 style={{ fontSize: '1.2rem' }}>Active &amp; Resolved Cases ({disputes.length})</h2>
-            {disputes.map((dsp) => (
-              <div key={dsp.id} className="card card-pad" style={{ display: 'grid', gap: 10 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
-                  <div>
-                    <div className="mono" style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                      {dsp.id} · Order {dsp.orderId} · {dsp.transactionId}
-                    </div>
-                    <h3 style={{ fontSize: '1rem', marginTop: 2 }}>{dsp.productTitle}</h3>
+        <div style={{ display: 'grid', gap: 20 }}>
+          {disputes.map((dsp) => (
+            <div key={dsp.id} className="card card-pad" style={{ display: 'grid', gap: 16 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+                <div>
+                  <div className="mono" style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                    {dsp.id} · Room {dsp.roomId} · {dsp.createdAt}
                   </div>
-                  <span
-                    className={`pill ${
-                      dsp.status === 'resolved'
-                        ? 'pill-green'
-                        : dsp.status === 'investigating'
-                          ? 'pill-gold'
-                          : 'pill-danger'
-                    }`}
-                  >
-                    {dsp.status === 'resolved'
-                      ? `Resolved: ${dsp.resolution.replace('_', ' ')}`
-                      : dsp.status === 'investigating'
-                        ? 'Under Admin Investigation'
-                        : 'Submitted · Escrow Frozen'}
+                  <h2 style={{ fontSize: '1.15rem', marginTop: 2 }}>{dsp.roomTitle}</h2>
+                  <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginTop: 4 }}>
+                    <strong>{dsp.reason}:</strong> {dsp.description}
+                  </p>
+                </div>
+                <div style={{ textAlign: 'right' }}>
+                  <div className="price">{formatBDT(dsp.amount)}</div>
+                  <span className={`pill ${dsp.status === 'resolved' ? 'pill-green' : 'pill-danger'}`}>
+                    {dsp.status === 'resolved' ? dsp.resolution.replace('_', ' ') : 'Escrow Frozen'}
                   </span>
                 </div>
+              </div>
 
-                <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-                  <strong>{dsp.reason}</strong> — {dsp.description}
-                </div>
-
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  {dsp.evidence.map((ev) => (
-                    <span key={ev.id} className="pill pill-neutral" style={{ fontSize: '0.72rem' }}>
-                      {evidenceIcon(ev.type)} {ev.name}
-                    </span>
-                  ))}
-                </div>
-
-                {dsp.adminNote && (
-                  <div
-                    style={{
-                      padding: '10px 12px',
-                      borderRadius: 10,
-                      background: 'var(--green-50)',
-                      border: '1px solid var(--green-200)',
-                      fontSize: '0.82rem',
-                      color: 'var(--green-900)',
-                      display: 'flex',
-                      gap: 7,
-                      alignItems: 'flex-start',
-                    }}
-                  >
-                    <CheckCircle2 size={15} style={{ flexShrink: 0, marginTop: 2 }} />
-                    <span>{dsp.adminNote}</span>
+              {/* Side-by-Side Buyer Evidence vs Seller Delivery Proof */}
+              <div className="grid-2" style={{ gap: 14 }}>
+                <div className="evidence-col">
+                  <div className="evidence-col-head buyer">
+                    Buyer Evidence ({dsp.buyerName}) · {dsp.buyerEvidence.length}
                   </div>
+                  {dsp.buyerEvidence.length === 0 ? (
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>No buyer evidence uploaded yet.</div>
+                  ) : (
+                    dsp.buyerEvidence.map((ev) => (
+                      <div key={ev.id} className="evidence-item">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.82rem' }}>
+                          {evidenceIcon(ev.type)} {ev.label}
+                        </div>
+                        <div style={{ fontSize: '0.79rem', color: 'var(--text-secondary)' }}>{ev.note}</div>
+                        <span className="mono" style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{ev.fileName} · {ev.timestamp}</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <div className="evidence-col">
+                  <div className="evidence-col-head seller">
+                    Seller Delivery Proof ({dsp.sellerName}) · {dsp.sellerEvidence.length}
+                  </div>
+                  {dsp.sellerEvidence.length === 0 ? (
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>No seller proof uploaded yet.</div>
+                  ) : (
+                    dsp.sellerEvidence.map((ev) => (
+                      <div key={ev.id} className="evidence-item">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.82rem' }}>
+                          {evidenceIcon(ev.type)} {ev.label}
+                        </div>
+                        <div style={{ fontSize: '0.79rem', color: 'var(--text-secondary)' }}>{ev.note}</div>
+                        <span className="mono" style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{ev.fileName} · {ev.timestamp}</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              {dsp.adminNote && (
+                <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--green-50)', border: '1px solid var(--green-200)', fontSize: '0.82rem', color: 'var(--green-900)', display: 'flex', gap: 7 }}>
+                  <CheckCircle2 size={15} style={{ flexShrink: 0, marginTop: 2 }} />
+                  <span>{dsp.adminNote}</span>
+                </div>
+              )}
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'flex-end' }}>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => openRoom(dsp.roomId)}>
+                  View Room
+                </button>
+                {dsp.status !== 'resolved' && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setSelectedId(selectedId === dsp.id ? null : dsp.id)}
+                  >
+                    <Plus size={14} /> Add Evidence / Delivery Proof
+                  </button>
                 )}
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', color: 'var(--text-muted)', paddingTop: 8, borderTop: '1px solid var(--border)' }}>
-                  <span>Reported by {dsp.reporterName} vs {dsp.againstName}</span>
-                  <strong style={{ color: 'var(--text)' }}>{formatBDT(dsp.amount)}</strong>
-                </div>
               </div>
-            ))}
-          </div>
+
+              {selectedId === dsp.id && (
+                <form onSubmit={(e) => handleAdd(e, dsp.id)} style={{ padding: 14, borderRadius: 12, background: 'var(--bg-soft)', border: '1px solid var(--border)', display: 'grid', gap: 10 }}>
+                  <div className="grid-2" style={{ gap: 10 }}>
+                    <select className="select" value={evRole} onChange={(e) => setEvRole(e.target.value as 'buyer' | 'seller')}>
+                      <option value="seller">Submit as Seller (Delivery Proof)</option>
+                      <option value="buyer">Submit as Buyer (Claim Evidence)</option>
+                    </select>
+                    <input className="input" placeholder="Evidence title (e.g. Official Dispatch Log)" value={evLabel} onChange={(e) => setEvLabel(e.target.value)} required />
+                  </div>
+                  <div className="grid-2" style={{ gap: 10 }}>
+                    <input className="input mono" placeholder="File name (.png, .mp4, .pdf)" value={evFile} onChange={(e) => setEvFile(e.target.value)} />
+                    <input className="input" placeholder="Short explanation..." value={evNote} onChange={(e) => setEvNote(e.target.value)} required />
+                  </div>
+                  <button type="submit" className="btn btn-primary btn-sm" style={{ justifySelf: 'start' }}>
+                    Attach Evidence
+                  </button>
+                </form>
+              )}
+            </div>
+          ))}
         </div>
       </div>
     </section>

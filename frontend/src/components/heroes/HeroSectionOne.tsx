@@ -46,9 +46,9 @@ export function HeroSectionOne() {
             <button
               type="button"
               className="btn btn-secondary btn-lg"
-              onClick={() => navigate('marketplace')}
+              onClick={() => navigate('rooms')}
             >
-              Explore Marketplace
+              Open Deal Rooms
             </button>
           </div>
 
