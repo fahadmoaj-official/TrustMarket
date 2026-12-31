@@ -1,0 +1,230 @@
+export const API_BASE =
+  (import.meta.env.VITE_API_URL as string | undefined) ||
+  'http://localhost:5050/api/v1'
+
+const ACCESS_KEY = 'trustmarket_access_token'
+const REFRESH_KEY = 'trustmarket_refresh_token'
+
+export function getAccessToken(): string | null {
+  try {
+    return localStorage.getItem(ACCESS_KEY)
+  } catch {
+    return null
+  }
+}
+
+export function getRefreshToken(): string | null {
+  try {
+    return localStorage.getItem(REFRESH_KEY)
+  } catch {
+    return null
+  }
+}
+
+export function setTokens(accessToken: string | null, refreshToken?: string | null) {
+  try {
+    if (accessToken) localStorage.setItem(ACCESS_KEY, accessToken)
+    else localStorage.removeItem(ACCESS_KEY)
+
+    if (refreshToken !== undefined) {
+      if (refreshToken) localStorage.setItem(REFRESH_KEY, refreshToken)
+      else localStorage.removeItem(REFRESH_KEY)
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearTokens() {
+  setTokens(null, null)
+}
+
+interface ApiEnvelope<T> {
+  success: boolean
+  statusCode: number
+  message: string
+  data: T
+}
+
+let refreshPromise: Promise<string | null> | null = null
+
+async function tryRefreshTokens(): Promise<string | null> {
+  if (refreshPromise) return refreshPromise
+  refreshPromise = (async () => {
+    try {
+      const rt = getRefreshToken()
+      const res = await fetch(`${API_BASE}/auth/refresh-token`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(rt ? { refreshToken: rt } : {}),
+      })
+      if (!res.ok) {
+        clearTokens()
+        return null
+      }
+      const json = (await res.json()) as ApiEnvelope<{
+        accessToken: string
+        refreshToken: string
+      }>
+      if (json.data?.accessToken) {
+        setTokens(json.data.accessToken, json.data.refreshToken)
+        return json.data.accessToken
+      }
+      return null
+    } catch {
+      return null
+    } finally {
+      refreshPromise = null
+    }
+  })()
+  return refreshPromise
+}
+
+export async function apiRequest<T>(
+  path: string,
+  options: RequestInit = {},
+  retry = true,
+): Promise<{ ok: boolean; status: number; message: string; data?: T }> {
+  const token = getAccessToken()
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((options.headers as Record<string, string>) || {}),
+  }
+  if (token) headers.Authorization = `Bearer ${token}`
+
+  try {
+    const res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      credentials: 'include',
+      headers,
+    })
+
+    // Auto-refresh JWT on 401 once
+    if (res.status === 401 && retry && !path.includes('/auth/login') && !path.includes('/auth/refresh-token')) {
+      const nextToken = await tryRefreshTokens()
+      if (nextToken) {
+        return apiRequest<T>(path, options, false)
+      }
+    }
+
+    const json = (await res.json().catch(() => ({}))) as Partial<ApiEnvelope<T>>
+    return {
+      ok: res.ok && json.success !== false,
+      status: res.status,
+      message: json.message || (res.ok ? 'OK' : 'Request failed'),
+      data: json.data,
+    }
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      message: 'Backend server unreachable',
+    }
+  }
+}
+
+export interface HealthResult {
+  online: boolean
+  database: 'connected' | 'disconnected' | 'unknown'
+  latencyMs: number
+}
+
+export async function checkBackendHealth(): Promise<HealthResult> {
+  const start = performance.now()
+  try {
+    const res = await fetch(`${API_BASE}/health`, { cache: 'no-store' })
+    const latencyMs = Math.round(performance.now() - start)
+    const json = (await res.json().catch(() => ({}))) as {
+      status?: string
+      database?: string
+    }
+    return {
+      online: res.ok && json.status === 'connected',
+      database: json.database === 'connected' ? 'connected' : 'disconnected',
+      latencyMs,
+    }
+  } catch {
+    return {
+      online: false,
+      database: 'unknown',
+      latencyMs: Math.round(performance.now() - start),
+    }
+  }
+}
+
+// Convenience endpoint helpers (all 7 modules)
+export const api = {
+  health: checkBackendHealth,
+  auth: {
+    register: (body: Record<string, unknown>) =>
+      apiRequest<{ user: Record<string, unknown>; requiresEmailVerification: boolean; emailSent: boolean; devOtp?: string }>('/auth/register', { method: 'POST', body: JSON.stringify(body) }, false),
+    verifyEmail: (email: string, otp: string) =>
+      apiRequest<{ user: Record<string, unknown>; accessToken: string; refreshToken: string }>('/auth/verify-email', { method: 'POST', body: JSON.stringify({ email, otp }) }, false),
+    resendOtp: (email: string) =>
+      apiRequest<{ devOtp?: string; emailSent?: boolean }>('/auth/resend-otp', { method: 'POST', body: JSON.stringify({ email }) }, false),
+    login: (email: string, password: string) =>
+      apiRequest<{ user: Record<string, unknown>; accessToken: string; refreshToken: string }>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }, false),
+    logout: () => apiRequest<null>('/auth/logout', { method: 'POST' }, false),
+    me: () => apiRequest<Record<string, unknown>>('/auth/me'),
+    refresh: tryRefreshTokens,
+  },
+  users: {
+    search: (q = '') => apiRequest<Record<string, unknown>[]>(`/users/search?q=${encodeURIComponent(q)}`),
+    getPublic: (idOrUsername: string) => apiRequest<Record<string, unknown>>(`/users/${encodeURIComponent(idOrUsername)}`),
+    adminList: () => apiRequest<Record<string, unknown>[]>('/users'),
+  },
+  verifications: {
+    submit: (body: Record<string, unknown>) => apiRequest<Record<string, unknown>>('/verifications/submit', { method: 'POST', body: JSON.stringify(body) }),
+    mine: () => apiRequest<Record<string, unknown>[]>('/verifications/me'),
+    adminList: () => apiRequest<Record<string, unknown>[]>('/verifications'),
+    govCheck: (id: string) => apiRequest<Record<string, unknown>>(`/verifications/${id}/gov-check`, { method: 'POST' }),
+    decision: (id: string, decision: 'APPROVE' | 'REJECT', adminNote?: string) =>
+      apiRequest<Record<string, unknown>>(`/verifications/${id}/decision`, { method: 'PATCH', body: JSON.stringify({ decision, adminNote }) }),
+  },
+  rooms: {
+    create: (body: Record<string, unknown>) => apiRequest<Record<string, unknown>>('/rooms', { method: 'POST', body: JSON.stringify(body) }),
+    openList: () => apiRequest<Record<string, unknown>[]>('/rooms/open'),
+    mine: () => apiRequest<Record<string, unknown>[]>('/rooms/mine'),
+    get: (codeOrId: string) => apiRequest<Record<string, unknown>>(`/rooms/${encodeURIComponent(codeOrId)}`),
+    entrySelfie: (id: string, selfieUrl: string) => apiRequest<Record<string, unknown>>(`/rooms/${id}/entry-selfie`, { method: 'POST', body: JSON.stringify({ selfieUrl }) }),
+    lock: (id: string) => apiRequest<Record<string, unknown>>(`/rooms/${id}/lock`, { method: 'PATCH' }),
+    pay: (id: string, paymentMethod: string, paymentRef: string) =>
+      apiRequest<Record<string, unknown>>(`/rooms/${id}/pay`, { method: 'POST', body: JSON.stringify({ paymentMethod, paymentRef }) }),
+    deliver: (id: string, body: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>(`/rooms/${id}/deliver`, { method: 'POST', body: JSON.stringify(body) }),
+    reveal: (id: string) => apiRequest<Record<string, unknown>>(`/rooms/${id}/reveal`, { method: 'POST' }),
+    expire: (id: string) => apiRequest<Record<string, unknown>>(`/rooms/${id}/expire`, { method: 'POST' }),
+    toggleCheck: (id: string, itemId: string) => apiRequest<Record<string, unknown>>(`/rooms/${id}/checklist/${itemId}`, { method: 'PATCH' }),
+    confirm: (id: string, rating: number, comment: string) =>
+      apiRequest<Record<string, unknown>>(`/rooms/${id}/confirm`, { method: 'POST', body: JSON.stringify({ rating, comment }) }),
+    sendMessage: (id: string, body: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>(`/rooms/${id}/messages`, { method: 'POST', body: JSON.stringify(body) }),
+    deleteDraft: (id: string) => apiRequest<Record<string, unknown>>(`/rooms/${id}`, { method: 'DELETE' }),
+  },
+  notifications: {
+    invite: (roomIdOrCode: string, targetIdOrUsername: string) =>
+      apiRequest<Record<string, unknown>>('/notifications/invite', { method: 'POST', body: JSON.stringify({ roomIdOrCode, targetIdOrUsername }) }),
+    mine: () => apiRequest<Record<string, unknown>[]>('/notifications/mine'),
+    markRead: (id: string) => apiRequest<Record<string, unknown>>(`/notifications/${id}/read`, { method: 'PATCH' }),
+  },
+  disputes: {
+    create: (body: Record<string, unknown>) => apiRequest<Record<string, unknown>>('/disputes', { method: 'POST', body: JSON.stringify(body) }),
+    mine: () => apiRequest<Record<string, unknown>[]>('/disputes/mine'),
+    adminList: () => apiRequest<Record<string, unknown>[]>('/disputes'),
+    addEvidence: (id: string, body: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>(`/disputes/${id}/evidence`, { method: 'POST', body: JSON.stringify(body) }),
+    resolve: (id: string, resolution: string, adminNote?: string) =>
+      apiRequest<Record<string, unknown>>(`/disputes/${id}/resolve`, { method: 'PATCH', body: JSON.stringify({ resolution, adminNote }) }),
+  },
+  admin: {
+    overview: () => apiRequest<Record<string, number>>('/admin/overview'),
+    strike: (userId: string, reason: string) =>
+      apiRequest<Record<string, unknown>>(`/admin/users/${userId}/strike`, { method: 'POST', body: JSON.stringify({ reason }) }),
+    freeze: (userId: string) => apiRequest<Record<string, unknown>>(`/admin/users/${userId}/freeze`, { method: 'POST' }),
+    unfreeze: (userId: string, resetStrikes = false) =>
+      apiRequest<Record<string, unknown>>(`/admin/users/${userId}/unfreeze`, { method: 'POST', body: JSON.stringify({ resetStrikes }) }),
+    legalReport: (disputeId: string) => apiRequest<Record<string, unknown>>(`/admin/disputes/${disputeId}/legal-report`),
+    auditLogs: () => apiRequest<Record<string, unknown>[]>('/admin/audit-logs'),
+  },
+}

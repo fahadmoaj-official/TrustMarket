@@ -1,192 +1,283 @@
-import bcrypt from 'bcryptjs'
-import { JwtPayload, SignOptions } from 'jsonwebtoken'
-import { Role, UserStatus } from '../../../generated/prisma/enums'
-import config from '../../config'
-import { prisma } from '../../lib/prisma'
-import { jwtUtils } from '../../utils/jwt'
-import {
-    ILoginUserPayload,
-    IRegisterPatientPayload,
-    IRequestUser
-} from './auth.interface'
+import bcrypt from "bcryptjs";
+import httpStatus from "http-status";
+import { JwtPayload, SignOptions } from "jsonwebtoken";
+import { AccountState, Role, VerificationStatus } from "../../../generated/prisma/enums";
+import config from "../../config";
+import { prisma } from "../../lib/prisma";
+import { AppError } from "../../utils/AppError";
+import { sendOtpEmail } from "../../utils/email";
+import { jwtUtils } from "../../utils/jwt";
+import { ILoginPayload, IRegisterPayload, IRequestUser } from "./auth.interface";
 
+function generateOtp6(): string {
+    return String(Math.floor(100000 + Math.random() * 900000));
+}
 
-const registerPatient = async (payload: IRegisterPatientPayload) => {
-    const { name, password } = payload
-    const email = payload.email.trim().toLowerCase()
-
-    const isUserExists = await prisma.user.findUnique({
-        where: { email },
-    })
-
-    if (isUserExists) {
-        throw new Error('User with this email already exists')
-    }
-
-    const hashedPassword = await bcrypt.hash(password, 8)
-
-    const createdUser = await prisma.user.create({
-        data: {
-            name,
-            email,
-            password: hashedPassword,
-            role: Role.PATIENT,
-            status: UserStatus.ACTIVE,
-            emailVerified: false,
-            patient: {
-                create: { name, email },
-            },
-        },
-        omit: { password: true },
-        include: { patient: true },
-    })
-
-    const { patient, ...user } = createdUser
+function signTokens(user: {
+    id: string;
+    name: string;
+    email: string;
+    role: Role;
+    username: string;
+}) {
     const jwtPayload = {
         userId: user.id,
         name: user.name,
         email: user.email,
-        role: user.role
-    }
-
+        username: user.username,
+        role: user.role,
+    };
     const accessToken = jwtUtils.createToken(
         jwtPayload,
         config.jwt_access_secret,
-        config.jwt_access_expires_in as SignOptions
+        (config.jwt_access_expires_in || "1d") as unknown as SignOptions,
     );
-
     const refreshToken = jwtUtils.createToken(
         jwtPayload,
         config.jwt_refresh_secret,
-        config.jwt_refresh_expires_in as SignOptions
+        (config.jwt_refresh_expires_in || "7d") as unknown as SignOptions,
     );
+    return { accessToken, refreshToken };
+}
 
+const register = async (payload: IRegisterPayload) => {
+    const email = payload.email.trim().toLowerCase();
+    const existing = await prisma.user.findUnique({ where: { email } });
+    if (existing) {
+        throw new AppError(httpStatus.CONFLICT, "An account with this email already exists.");
+    }
+
+    const baseUsername =
+        (payload.username || payload.name)
+            .toLowerCase()
+            .replace(/[^a-z0-9]/g, "")
+            .slice(0, 14) || `user${Math.floor(100 + Math.random() * 899)}`;
+
+    const taken = await prisma.user.findUnique({ where: { username: baseUsername } });
+    const username = taken
+        ? `${baseUsername}${Math.floor(10 + Math.random() * 89)}`
+        : baseUsername;
+
+    const rounds = Number(config.bcrypt_salt_rounds) || 10;
+    const hashedPassword = await bcrypt.hash(payload.password, rounds);
+    const otp = generateOtp6();
+    const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    const user = await prisma.user.create({
+        data: {
+            name: payload.name.trim(),
+            username,
+            email,
+            emailVerified: false,
+            emailOtp: otp,
+            emailOtpExpiresAt: otpExpiresAt,
+            password: hashedPassword,
+            phone: payload.phone.trim(),
+            city: payload.city || "Dhaka",
+            role: Role.USER,
+            verificationStatus: VerificationStatus.UNVERIFIED,
+            accountState: AccountState.ACTIVE,
+            onlineNow: false,
+        },
+        omit: { password: true, emailOtp: true },
+    });
+
+    const mailResult = await sendOtpEmail({ to: email, name: user.name, otp });
+
+    await prisma.auditLog.create({
+        data: {
+            actorId: user.id,
+            actorName: user.name,
+            action: `Registered account (@${user.username}) — 6-digit email OTP dispatched`,
+            target: user.id,
+            category: "auth",
+        },
+    });
+
+    // NO access token issued until the 6-digit OTP email is verified!
     return {
         user,
-        patient,
-        accessToken,
-        refreshToken
+        requiresEmailVerification: true,
+        emailSent: mailResult.delivered,
+        devOtp:
+            mailResult.previewMode && config.node_env !== "production" ? otp : undefined,
+    };
+};
+
+const verifyEmailOtp = async (emailRaw: string, otpRaw: string) => {
+    const email = emailRaw.trim().toLowerCase();
+    const otp = String(otpRaw || "").trim();
+
+    if (!/^\d{6}$/.test(otp)) {
+        throw new AppError(httpStatus.BAD_REQUEST, "Please enter a valid 6-digit OTP code.");
     }
-}
 
-const loginUser = async (payload: ILoginUserPayload) => {
-    const { password } = payload
-    const email = payload.email.trim().toLowerCase()
-
-    const user = await prisma.user.findUnique({
-        where: { email },
-    })
-
+    const user = await prisma.user.findUnique({ where: { email } });
     if (!user) {
-        throw new Error('User not found')
+        throw new AppError(httpStatus.NOT_FOUND, "Account not found.");
+    }
+    if (user.emailVerified) {
+        const tokens = signTokens(user);
+        const safeUser = await prisma.user.findUnique({
+            where: { id: user.id },
+            omit: { password: true, emailOtp: true },
+        });
+        return { user: safeUser, ...tokens };
+    }
+    if (!user.emailOtp || !user.emailOtpExpiresAt) {
+        throw new AppError(httpStatus.BAD_REQUEST, "No OTP found. Please request a new code.");
+    }
+    if (Date.now() > user.emailOtpExpiresAt.getTime()) {
+        throw new AppError(httpStatus.BAD_REQUEST, "OTP has expired. Please resend a new code.");
+    }
+    if (user.emailOtp !== otp) {
+        throw new AppError(httpStatus.BAD_REQUEST, "Incorrect 6-digit verification code.");
     }
 
-    if (user.status === UserStatus.BLOCKED) {
-        throw new Error('User is blocked')
+    const verifiedUser = await prisma.user.update({
+        where: { id: user.id },
+        data: {
+            emailVerified: true,
+            emailOtp: null,
+            emailOtpExpiresAt: null,
+            onlineNow: true,
+            lastActiveAt: new Date(),
+        },
+        omit: { password: true, emailOtp: true },
+    });
+
+    await prisma.auditLog.create({
+        data: {
+            actorId: user.id,
+            actorName: user.name,
+            action: `Email verified via 6-digit OTP`,
+            target: user.id,
+            category: "auth",
+        },
+    });
+
+    const tokens = signTokens(user);
+    return { user: verifiedUser, ...tokens };
+};
+
+const resendEmailOtp = async (emailRaw: string) => {
+    const email = emailRaw.trim().toLowerCase();
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user) {
+        throw new AppError(httpStatus.NOT_FOUND, "Account not found.");
+    }
+    if (user.emailVerified) {
+        return { alreadyVerified: true };
     }
 
-    if (user.isDeleted || user.status === UserStatus.DELETED) {
-        throw new Error('User is deleted')
-    }
+    const otp = generateOtp6();
+    const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
-    const isPasswordMatched = await bcrypt.compare(password, user.password)
+    await prisma.user.update({
+        where: { id: user.id },
+        data: { emailOtp: otp, emailOtpExpiresAt: otpExpiresAt },
+    });
 
-    if (!isPasswordMatched) {
-        throw new Error('Invalid credentials')
-    }
-
-    const jwtPayload = {
-        userId: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role
-    }
-
-    const accessToken = jwtUtils.createToken(
-        jwtPayload,
-        config.jwt_access_secret,
-        config.jwt_access_expires_in as SignOptions
-    );
-
-    const refreshToken = jwtUtils.createToken(
-        jwtPayload,
-        config.jwt_refresh_secret,
-        config.jwt_refresh_expires_in as SignOptions
-    );
-
+    const mailResult = await sendOtpEmail({ to: email, name: user.name, otp });
     return {
-        accessToken,
-        refreshToken
-    }
-}
+        alreadyVerified: false,
+        emailSent: mailResult.delivered,
+        devOtp:
+            mailResult.previewMode && config.node_env !== "production" ? otp : undefined,
+    };
+};
 
-const getMe = async (user: IRequestUser) => {
-    const isUserExists = await prisma.user.findUnique({
-        where: {
-            id: user.userId,
-        },
+const login = async (payload: ILoginPayload) => {
+    const email = payload.email.trim().toLowerCase();
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user) {
+        throw new AppError(httpStatus.NOT_FOUND, "Account not found.");
+    }
+    if (user.accountState === AccountState.FROZEN) {
+        throw new AppError(
+            httpStatus.FORBIDDEN,
+            "This account is currently frozen/suspended by Admin.",
+        );
+    }
+
+    const matched = await bcrypt.compare(payload.password, user.password);
+    if (!matched) {
+        throw new AppError(httpStatus.UNAUTHORIZED, "Incorrect password.");
+    }
+
+    // Strict Email OTP Gate — block entering profile until email is verified!
+    if (!user.emailVerified) {
+        throw new AppError(
+            httpStatus.FORBIDDEN,
+            "Email not verified. Please verify the 6-digit OTP sent to your email first.",
+        );
+    }
+
+    await prisma.user.update({
+        where: { id: user.id },
+        data: { onlineNow: true, lastActiveAt: new Date() },
+    });
+
+    const safeUser = await prisma.user.findUnique({
+        where: { id: user.id },
+        omit: { password: true, emailOtp: true },
+    });
+
+    const tokens = signTokens(user);
+    return { user: safeUser, ...tokens };
+};
+
+const logout = async (userId: string) => {
+    await prisma.user.update({
+        where: { id: userId },
+        data: { onlineNow: false, lastActiveAt: new Date() },
+    });
+    return { loggedOut: true };
+};
+
+const getMe = async (reqUser: IRequestUser) => {
+    const user = await prisma.user.findUnique({
+        where: { id: reqUser.userId },
+        omit: { password: true, emailOtp: true },
         include: {
-            patient: true,
+            strikeLogs: { orderBy: { createdAt: "desc" } },
+            reviewsReceived: {
+                orderBy: { createdAt: "desc" },
+                take: 10,
+                include: {
+                    fromUser: { select: { name: true, username: true, verificationStatus: true } },
+                },
+            },
         },
-        omit: {
-            password: true,
-        },
-    })
-
-    if (!isUserExists) {
-        throw new Error('User not found')
-    }
-
-    return isUserExists
-}
+    });
+    if (!user) throw new AppError(httpStatus.NOT_FOUND, "User not found.");
+    return user;
+};
 
 const refreshToken = async (token: string) => {
-    const verifiedRefreshToken = jwtUtils.verifyToken(token, config.jwt_refresh_secret)
-
-    if (!verifiedRefreshToken.success || !verifiedRefreshToken.data) {
-        throw new Error(config.node_env === 'development' ? verifiedRefreshToken.error : 'Invalid refresh token')
+    const verified = jwtUtils.verifyToken(token, config.jwt_refresh_secret);
+    if (!verified.success || !verified.data) {
+        throw new AppError(httpStatus.UNAUTHORIZED, "Invalid refresh token.");
     }
-
-    const data = verifiedRefreshToken.data as JwtPayload
-
-    const user = await prisma.user.findUnique({
-        where: { id: data.userId },
-    })
-
-    if (!user || user.isDeleted || user.status !== UserStatus.ACTIVE) {
-        throw new Error('User is inactive or not found')
+    const data = verified.data as JwtPayload;
+    const user = await prisma.user.findUnique({ where: { id: data.userId } });
+    if (!user || user.accountState === AccountState.FROZEN || !user.emailVerified) {
+        throw new AppError(httpStatus.UNAUTHORIZED, "Account inactive, unverified, or frozen.");
     }
-
-    const jwtPayload = {
-        userId: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role
-    }
-
-    const accessToken = jwtUtils.createToken(
-        jwtPayload,
-        config.jwt_access_secret,
-        config.jwt_access_expires_in as SignOptions
-    );
-
-    const refreshToken = jwtUtils.createToken(
-        jwtPayload,
-        config.jwt_refresh_secret,
-        config.jwt_refresh_expires_in as SignOptions
-    );
-
-    return {
-        accessToken,
-        refreshToken
-    }
-}
-
-
+    const tokens = signTokens(user);
+    const safeUser = await prisma.user.findUnique({
+        where: { id: user.id },
+        omit: { password: true, emailOtp: true },
+    });
+    return { ...tokens, user: safeUser };
+};
 
 export const AuthService = {
-    registerPatient,
-    loginUser,
+    register,
+    verifyEmailOtp,
+    resendEmailOtp,
+    login,
+    logout,
     getMe,
-    refreshToken
-}
+    refreshToken,
+};

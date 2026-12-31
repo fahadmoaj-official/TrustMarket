@@ -1,9 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
 generator client {
   provider = "prisma-client"
   output   = "../../src/generated/prisma"
@@ -11,4 +5,317 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum VerificationStatus {
+  UNVERIFIED
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum AccountState {
+  ACTIVE
+  FROZEN
+}
+
+enum DealCategory {
+  TICKETS
+  SUBSCRIPTIONS
+}
+
+enum DealStatus {
+  PROPOSAL_DRAFT
+  PROPOSAL_LOCKED
+  ESCROW_FUNDED
+  DELIVERED
+  COMPLETED
+  DISPUTED
+  REFUNDED
+  HELD
+}
+
+enum GovApiStatus {
+  CHECKING
+  MATCHED
+  MISMATCH
+}
+
+enum DisputeStatus {
+  OPEN
+  INVESTIGATING
+  RESOLVED
+}
+
+enum DisputeResolution {
+  PENDING
+  REFUND_BUYER
+  RELEASE_SELLER
+  STRIKE_SELLER
+  STRIKE_BUYER
+  ACCOUNT_FROZEN
+}
+
+enum NotificationType {
+  INVITE
+  WARNING
+  SYSTEM
+}
+
+enum EvidenceType {
+  SCREENSHOT
+  DOCUMENT
+  VIDEO
+  RECEIPT
+}
+
+enum SenderRole {
+  BUYER
+  SELLER
+  SYSTEM
+}
+
+model User {
+  id                   String             @id @default(cuid())
+  username             String             @unique
+  name                 String
+  email                String             @unique
+  emailVerified        Boolean            @default(false)
+  emailOtp             String?
+  emailOtpExpiresAt    DateTime?
+  password             String
+  phone                String
+  city                 String             @default("Dhaka")
+  role                 Role               @default(USER)
+  nidFull              String?
+  nidMasked            String             @default("Not submitted")
+  verificationStatus   VerificationStatus @default(UNVERIFIED)
+  verifiedAt           DateTime?
+  accountState         AccountState       @default(ACTIVE)
+  strikes              Int                @default(0)
+  reliabilityScore     Int                @default(0)
+  successfulSales      Int                @default(0)
+  successfulPurchases  Int                @default(0)
+  disputeCount         Int                @default(0)
+  refundCount          Int                @default(0)
+  verifiedReviewsCount Int                @default(0)
+  avgRating            Float              @default(0)
+  onlineNow            Boolean            @default(false)
+  lastActiveAt         DateTime           @default(now())
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  verifications   VerificationSubmission[]
+  strikeLogs      StrikeLog[]              @relation("UserStrikes")
+  issuedStrikes   StrikeLog[]              @relation("AdminIssuedStrikes")
+  sellerRooms     DealRoom[]               @relation("SellerRooms")
+  buyerRooms      DealRoom[]               @relation("BuyerRooms")
+  sentMessages    ChatMessage[]
+  buyerDisputes   DisputeRecord[]          @relation("BuyerDisputes")
+  sellerDisputes  DisputeRecord[]          @relation("SellerDisputes")
+  submittedProofs EvidenceItem[]
+  notifications   Notification[]
+  reviewsGiven    Review[]                 @relation("ReviewsGiven")
+  reviewsReceived Review[]                 @relation("ReviewsReceived")
+  auditLogs       AuditLog[]
+}
+
+model StrikeLog {
+  id        String   @id @default(cuid())
+  userId    String
+  adminId   String?
+  strikeNum Int
+  reason    String
+  createdAt DateTime @default(now())
+
+  user  User  @relation("UserStrikes", fields: [userId], references: [id], onDelete: Cascade)
+  admin User? @relation("AdminIssuedStrikes", fields: [adminId], references: [id], onDelete: SetNull)
+}
+
+model VerificationSubmission {
+  id              String             @id @default(cuid())
+  userId          String
+  fullName        String
+  email           String
+  phone           String
+  city            String
+  nidNumber       String
+  nidFrontUrl     String
+  nidBackUrl      String
+  selfieCenterUrl String
+  selfieLeftUrl   String
+  selfieRightUrl  String
+  livenessChecks  String[]
+  matchScore      Float
+  govApiStatus    GovApiStatus       @default(CHECKING)
+  govApiRef       String?
+  govApiCheckedAt DateTime?
+  status          VerificationStatus @default(PENDING)
+  adminNote       String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model DealRoom {
+  id                    String       @id @default(cuid())
+  code                  String       @unique
+  category              DealCategory
+  title                 String
+  price                 Int
+  deliveryWindow        String
+  durationDays          Int          @default(7)
+  validUntil            DateTime
+  status                DealStatus   @default(PROPOSAL_DRAFT)
+  sellerId              String
+  buyerId               String?
+  sellerSelfieUrl       String?
+  sellerSelfieAt        DateTime?
+  buyerSelfieUrl        String?
+  buyerSelfieAt         DateTime?
+  paymentMethod         String?
+  paymentRef            String?
+  paidAt                DateTime?
+  deliveryNote          String?
+  deliveryProofFile     String?
+  deliveryProofUrl      String?
+  deliveredAt           DateTime?
+  deliveryRevealedAt    DateTime?
+  inspectionWindowHours Int          @default(6)
+  autoReleased          Boolean      @default(false)
+  closedReason          String?
+  buyerRating           Int?
+  buyerReviewComment    String?
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @updatedAt
+
+  seller         User            @relation("SellerRooms", fields: [sellerId], references: [id])
+  buyer          User?           @relation("BuyerRooms", fields: [buyerId], references: [id])
+  proposalFields ProposalField[]
+  checklistItems ChecklistItem[]
+  messages       ChatMessage[]
+  disputes       DisputeRecord[]
+  evidenceItems  EvidenceItem[]
+  review         Review?
+}
+
+model ProposalField {
+  id                String  @id @default(cuid())
+  roomId            String
+  key               String
+  label             String
+  value             String
+  maskedUntilLocked Boolean @default(false)
+
+  room DealRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+}
+
+model ChecklistItem {
+  id      String  @id @default(cuid())
+  roomId  String
+  label   String
+  checked Boolean @default(false)
+
+  room DealRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+}
+
+model ChatMessage {
+  id                String     @id @default(cuid())
+  roomId            String
+  senderId          String?
+  senderName        String
+  senderRole        SenderRole
+  text              String
+  attachmentName    String?
+  attachmentPreview String?
+  createdAt         DateTime   @default(now())
+
+  room   DealRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  sender User?    @relation(fields: [senderId], references: [id], onDelete: SetNull)
+}
+
+model DisputeRecord {
+  id               String            @id @default(cuid())
+  roomId           String
+  buyerId          String
+  sellerId         String
+  reason           String
+  description      String
+  autoReleasedDeal Boolean           @default(false)
+  status           DisputeStatus     @default(OPEN)
+  resolution       DisputeResolution @default(PENDING)
+  adminNote        String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  room          DealRoom       @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  buyer         User           @relation("BuyerDisputes", fields: [buyerId], references: [id])
+  seller        User           @relation("SellerDisputes", fields: [sellerId], references: [id])
+  evidenceItems EvidenceItem[]
+}
+
+model EvidenceItem {
+  id                String       @id @default(cuid())
+  roomId            String
+  disputeId         String?
+  submittedById     String
+  submittedByRole   SenderRole
+  submittedByName   String
+  label             String
+  fileName          String
+  previewUrl        String?
+  type              EvidenceType @default(SCREENSHOT)
+  note              String
+  createdAt         DateTime     @default(now())
+
+  room        DealRoom       @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  dispute     DisputeRecord? @relation(fields: [disputeId], references: [id], onDelete: Cascade)
+  submittedBy User           @relation(fields: [submittedById], references: [id])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  toUserId  String
+  fromName  String
+  type      NotificationType @default(SYSTEM)
+  title     String
+  message   String
+  roomCode  String?
+  read      Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  toUser User @relation(fields: [toUserId], references: [id], onDelete: Cascade)
+}
+
+model Review {
+  id         String       @id @default(cuid())
+  roomId     String       @unique
+  fromUserId String
+  toUserId   String
+  rating     Int
+  comment    String
+  category   DealCategory
+  createdAt  DateTime     @default(now())
+
+  room     DealRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  fromUser User     @relation("ReviewsGiven", fields: [fromUserId], references: [id])
+  toUser   User     @relation("ReviewsReceived", fields: [toUserId], references: [id])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  actorName String
+  action    String
+  target    String
+  category  String
+  createdAt DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
 }

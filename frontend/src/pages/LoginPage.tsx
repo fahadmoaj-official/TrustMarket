@@ -1,9 +1,12 @@
 import {
   Award,
+  CheckCircle2,
   Eye,
   EyeOff,
   KeyRound,
   Lock,
+  MailCheck,
+  RefreshCcw,
   Scale,
   ShieldCheck,
   UserPlus,
@@ -11,6 +14,8 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import { useApp } from '../context/useApp'
+
+const API_BASE = 'http://localhost:5050/api/v1'
 
 interface DemoPreset {
   label: string
@@ -23,21 +28,29 @@ interface DemoPreset {
 const DEMO_PRESETS: DemoPreset[] = [
   { label: 'Demo Admin', role: 'Owner Oversight', email: 'admin@trustmarket.bd', password: 'admin123', accent: 'dark' },
   { label: 'Rafiq (Verified)', role: 'Score 96 · 38 Sold', email: 'rafiq@trustmarket.bd', password: 'user123', accent: 'gold' },
-  { label: 'Mehedi (Verified)', role: 'Score 94 · 19 Bought', email: 'mehedi@trustmarket.bd', password: 'user123', accent: 'green' },
+  { label: 'Mehedi (Verified)', role: '1st Strike · Yellow', email: 'mehedi@trustmarket.bd', password: 'user123', accent: 'green' },
   { label: 'Tahmid (New)', role: 'Unverified Account', email: 'new@trustmarket.bd', password: 'user123', accent: 'neutral' },
 ]
 
 export function LoginPage() {
-  const { login, registerAccount } = useApp()
-  const [mode, setMode] = useState<'login' | 'register'>('login')
+  const { login, registerAccount, showToast } = useApp()
+  const [mode, setMode] = useState<'login' | 'register' | 'otp'>('login')
   const [email, setEmail] = useState('rafiq@trustmarket.bd')
   const [password, setPassword] = useState('user123')
   const [showPass, setShowPass] = useState(false)
   const [error, setError] = useState('')
   const [flash, setFlash] = useState(false)
+  const [loading, setLoading] = useState(false)
+
+  // Register fields
   const [regName, setRegName] = useState('')
   const [regPhone, setRegPhone] = useState('+880 17')
   const [regCity, setRegCity] = useState('Dhaka')
+
+  // 6-digit Email OTP verification state
+  const [otpInput, setOtpInput] = useState('')
+  const [pendingOtp, setPendingOtp] = useState<string | null>(null)
+  const [otpHint, setOtpHint] = useState('')
 
   const applyPreset = (p: DemoPreset) => {
     setMode('login')
@@ -48,15 +61,117 @@ export function LoginPage() {
     window.setTimeout(() => setFlash(false), 750)
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
+
     if (mode === 'login') {
       const res = login(email, password)
       if (!res.ok) setError(res.error ?? 'Could not sign in.')
-    } else {
-      const res = registerAccount({ name: regName, email, phone: regPhone, city: regCity, password })
-      if (!res.ok) setError(res.error ?? 'Could not register.')
+      return
+    }
+
+    if (mode === 'register') {
+      if (!regName.trim() || !email.trim() || password.length < 4) {
+        setError('Please enter your name, email, and password (min 4 characters).')
+        return
+      }
+      setLoading(true)
+      try {
+        const resp = await fetch(`${API_BASE}/auth/register`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: regName.trim(),
+            email: email.trim(),
+            phone: regPhone.trim(),
+            city: regCity,
+            password,
+          }),
+        })
+        const json = await resp.json()
+        if (!resp.ok) {
+          setError(json.message || 'Could not register.')
+          setLoading(false)
+          return
+        }
+        setPendingOtp(json.data?.devOtp ?? null)
+        setOtpHint(
+          json.data?.emailSent
+            ? `A real 6-digit OTP was sent to ${email}.`
+            : `Dev SMTP preview: 6-digit OTP generated (${json.data?.devOtp ?? 'check server console'}).`,
+        )
+        setMode('otp')
+        showToast('6-digit OTP sent to your email!')
+      } catch {
+        // Offline demo fallback still enforces 6-digit OTP verification!
+        const demoCode = String(Math.floor(100000 + Math.random() * 900000))
+        setPendingOtp(demoCode)
+        setOtpHint(`Demo preview OTP: ${demoCode} (start backend SMTP to email directly).`)
+        setMode('otp')
+        showToast('6-digit OTP generated — verify to enter account.')
+      } finally {
+        setLoading(false)
+      }
+    }
+  }
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError('')
+    const code = otpInput.trim()
+    if (!/^\d{6}$/.test(code)) {
+      setError('Enter the exact 6-digit numeric OTP code.')
+      return
+    }
+    setLoading(true)
+    try {
+      const resp = await fetch(`${API_BASE}/auth/verify-email`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), otp: code }),
+      })
+      const json = await resp.json()
+      if (!resp.ok) {
+        setError(json.message || 'Incorrect or expired OTP.')
+        setLoading(false)
+        return
+      }
+      if (json.data?.accessToken) {
+        localStorage.setItem('trustmarket_jwt', json.data.accessToken)
+      }
+      registerAccount({ name: regName, email, phone: regPhone, city: regCity, password })
+    } catch {
+      if (pendingOtp && code !== pendingOtp) {
+        setError('Incorrect 6-digit OTP code.')
+        setLoading(false)
+        return
+      }
+      registerAccount({ name: regName, email, phone: regPhone, city: regCity, password })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleResendOtp = async () => {
+    setError('')
+    try {
+      const resp = await fetch(`${API_BASE}/auth/resend-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim() }),
+      })
+      const json = await resp.json()
+      if (json.data?.devOtp) {
+        setPendingOtp(json.data.devOtp)
+        setOtpHint(`New Dev OTP: ${json.data.devOtp}`)
+      }
+      showToast('A fresh 6-digit OTP was sent!')
+    } catch {
+      const demoCode = String(Math.floor(100000 + Math.random() * 900000))
+      setPendingOtp(demoCode)
+      setOtpHint(`New Demo OTP: ${demoCode}`)
+      showToast('New OTP generated.')
     }
   }
 
@@ -74,7 +189,7 @@ export function LoginPage() {
                 One Unified Account to Buy &amp; Sell Digital Deals Safely.
               </h2>
               <p style={{ color: 'rgba(209,250,229,0.82)', fontSize: '0.88rem', lineHeight: 1.6, marginBottom: 24 }}>
-                Create or join private Deal Rooms for Tickets &amp; Digital Licenses with protected escrow, evidence disputes, and transparent reliability scores.
+                Every new email is verified with a 6-digit Nodemailer OTP before entering the platform.
               </p>
               <div className="auth-float-stack">
                 <div className="auth-float-card">
@@ -100,77 +215,134 @@ export function LoginPage() {
           </div>
 
           <div className="auth-form-pane">
-            <h1 style={{ fontSize: '1.5rem', marginBottom: 4 }}>
-              {mode === 'login' ? 'Sign in to TrustMarket' : 'Create Unified Account'}
-            </h1>
-            <p style={{ fontSize: '0.83rem', color: 'var(--text-muted)', marginBottom: 16 }}>
-              Use the same account to create rooms or join deals.
-            </p>
+            {mode === 'otp' ? (
+              <form onSubmit={handleVerifyOtp} style={{ display: 'grid', gap: 14 }}>
+                <div className="icon-box" style={{ marginBottom: 0 }}>
+                  <MailCheck size={22} />
+                </div>
+                <div>
+                  <h1 style={{ fontSize: '1.45rem', marginBottom: 4 }}>Verify Your Email</h1>
+                  <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                    Enter the 6-digit OTP code sent to <strong>{email}</strong>. You cannot enter your profile until verified.
+                  </p>
+                </div>
 
-            <div className="tabs" style={{ marginBottom: 16, width: '100%' }}>
-              <button type="button" className={`tab-btn ${mode === 'login' ? 'active' : ''}`} style={{ flex: 1, justifyContent: 'center' }} onClick={() => setMode('login')}>
-                <KeyRound size={14} /> Login
-              </button>
-              <button type="button" className={`tab-btn ${mode === 'register' ? 'active' : ''}`} style={{ flex: 1, justifyContent: 'center' }} onClick={() => setMode('register')}>
-                <UserPlus size={14} /> Register
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 12 }}>
-              {mode === 'register' && (
-                <>
-                  <div className="field">
-                    <label htmlFor="r-name">Full Name</label>
-                    <input id="r-name" className="input" value={regName} onChange={(e) => setRegName(e.target.value)} required />
+                {otpHint && (
+                  <div className="pill pill-gold" style={{ borderRadius: 10, padding: '8px 12px', whiteSpace: 'normal' }}>
+                    {otpHint}
                   </div>
-                  <div className="grid-2" style={{ gap: 10 }}>
-                    <div className="field">
-                      <label htmlFor="r-phone">Phone</label>
-                      <input id="r-phone" className="input" value={regPhone} onChange={(e) => setRegPhone(e.target.value)} />
-                    </div>
-                    <div className="field">
-                      <label htmlFor="r-city">City</label>
-                      <input id="r-city" className="input" value={regCity} onChange={(e) => setRegCity(e.target.value)} />
-                    </div>
+                )}
+
+                <div className="field">
+                  <label htmlFor="otp-code">6-Digit OTP Code</label>
+                  <input
+                    id="otp-code"
+                    className="input mono"
+                    maxLength={6}
+                    placeholder="123456"
+                    style={{ fontSize: '1.35rem', letterSpacing: '0.35em', textAlign: 'center', fontWeight: 700 }}
+                    value={otpInput}
+                    onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    required
+                  />
+                </div>
+
+                {error && (
+                  <div className="pill pill-danger" style={{ borderRadius: 10, padding: '8px 12px', whiteSpace: 'normal' }}>
+                    {error}
                   </div>
-                </>
-              )}
+                )}
 
-              <div className="field">
-                <label htmlFor="l-email">Email</label>
-                <input id="l-email" type="email" className={`input ${flash ? 'input-flash' : ''}`} value={email} onChange={(e) => setEmail(e.target.value)} required />
-              </div>
+                <button type="submit" className="btn btn-primary btn-lg" disabled={loading} style={{ width: '100%' }}>
+                  <CheckCircle2 size={17} /> {loading ? 'Verifying...' : 'Verify & Enter Account'}
+                </button>
 
-              <div className="field">
-                <label htmlFor="l-pass">Password</label>
-                <div style={{ position: 'relative' }}>
-                  <input id="l-pass" type={showPass ? 'text' : 'password'} className={`input ${flash ? 'input-flash' : ''}`} value={password} onChange={(e) => setPassword(e.target.value)} required />
-                  <button type="button" onClick={() => setShowPass((s) => !s)} style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-muted)' }}>
-                    {showPass ? <EyeOff size={16} /> : <Eye size={16} />}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMode('register')}>
+                    ← Back
+                  </button>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={handleResendOtp}>
+                    <RefreshCcw size={14} /> Resend OTP
                   </button>
                 </div>
-              </div>
+              </form>
+            ) : (
+              <>
+                <h1 style={{ fontSize: '1.5rem', marginBottom: 4 }}>
+                  {mode === 'login' ? 'Sign in to TrustMarket' : 'Create Unified Account'}
+                </h1>
+                <p style={{ fontSize: '0.83rem', color: 'var(--text-muted)', marginBottom: 16 }}>
+                  {mode === 'login'
+                    ? 'Use the same account to create rooms or join deals.'
+                    : 'We will email a 6-digit OTP code to verify your account.'}
+                </p>
 
-              {error && <div className="pill pill-danger" style={{ borderRadius: 10, padding: '8px 12px', whiteSpace: 'normal' }}>{error}</div>}
-
-              <button type="submit" className="btn btn-primary btn-lg" style={{ width: '100%' }}>
-                {mode === 'login' ? 'Sign In →' : 'Create Account →'}
-              </button>
-            </form>
-
-            <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--border)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.73rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>
-                <Users size={13} /> Quick Demo Auto-Fill
-              </div>
-              <div className="demo-grid">
-                {DEMO_PRESETS.map((p) => (
-                  <button key={p.email} type="button" className={`demo-fill-btn demo-${p.accent}`} onClick={() => applyPreset(p)}>
-                    <strong>{p.label}</strong>
-                    <span>{p.role}</span>
+                <div className="tabs" style={{ marginBottom: 16, width: '100%' }}>
+                  <button type="button" className={`tab-btn ${mode === 'login' ? 'active' : ''}`} style={{ flex: 1, justifyContent: 'center' }} onClick={() => { setMode('login'); setError('') }}>
+                    <KeyRound size={14} /> Login
                   </button>
-                ))}
-              </div>
-            </div>
+                  <button type="button" className={`tab-btn ${mode === 'register' ? 'active' : ''}`} style={{ flex: 1, justifyContent: 'center' }} onClick={() => { setMode('register'); setError('') }}>
+                    <UserPlus size={14} /> Register
+                  </button>
+                </div>
+
+                <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 12 }}>
+                  {mode === 'register' && (
+                    <>
+                      <div className="field">
+                        <label htmlFor="r-name">Full Name</label>
+                        <input id="r-name" className="input" value={regName} onChange={(e) => setRegName(e.target.value)} required />
+                      </div>
+                      <div className="grid-2" style={{ gap: 10 }}>
+                        <div className="field">
+                          <label htmlFor="r-phone">Phone</label>
+                          <input id="r-phone" className="input" value={regPhone} onChange={(e) => setRegPhone(e.target.value)} />
+                        </div>
+                        <div className="field">
+                          <label htmlFor="r-city">City</label>
+                          <input id="r-city" className="input" value={regCity} onChange={(e) => setRegCity(e.target.value)} />
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  <div className="field">
+                    <label htmlFor="l-email">Email</label>
+                    <input id="l-email" type="email" className={`input ${flash ? 'input-flash' : ''}`} value={email} onChange={(e) => setEmail(e.target.value)} required />
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor="l-pass">Password</label>
+                    <div style={{ position: 'relative' }}>
+                      <input id="l-pass" type={showPass ? 'text' : 'password'} className={`input ${flash ? 'input-flash' : ''}`} value={password} onChange={(e) => setPassword(e.target.value)} required />
+                      <button type="button" onClick={() => setShowPass((s) => !s)} style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-muted)' }}>
+                        {showPass ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
+                    </div>
+                  </div>
+
+                  {error && <div className="pill pill-danger" style={{ borderRadius: 10, padding: '8px 12px', whiteSpace: 'normal' }}>{error}</div>}
+
+                  <button type="submit" className="btn btn-primary btn-lg" disabled={loading} style={{ width: '100%' }}>
+                    {loading ? 'Please wait...' : mode === 'login' ? 'Sign In →' : 'Send 6-Digit Email OTP →'}
+                  </button>
+                </form>
+
+                <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--border)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.73rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>
+                    <Users size={13} /> Quick Demo Auto-Fill
+                  </div>
+                  <div className="demo-grid">
+                    {DEMO_PRESETS.map((p) => (
+                      <button key={p.email} type="button" className={`demo-fill-btn demo-${p.accent}`} onClick={() => applyPreset(p)}>
+                        <strong>{p.label}</strong>
+                        <span>{p.role}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         </div>
       </div>

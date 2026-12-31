@@ -60,11 +60,13 @@ export function ProfilesPage() {
             const strikeClass =
               acc.accountState === 'frozen'
                 ? 'strike-card-frozen'
-                : acc.strikes === 2
+                : acc.strikes >= 3
                   ? 'strike-card-red'
-                  : acc.strikes === 1
-                    ? 'strike-card-yellow'
-                    : ''
+                  : acc.strikes === 2
+                    ? 'strike-card-orange'
+                    : acc.strikes === 1
+                      ? 'strike-card-yellow'
+                      : ''
             return (
               <div key={acc.id} className={`card card-pad ${strikeClass}`} style={{ display: 'grid', gap: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
@@ -78,8 +80,9 @@ export function ProfilesPage() {
                       </span>
                     )}
                     {acc.accountState === 'frozen' && <span className="pill pill-danger">FROZEN</span>}
-                    {acc.accountState !== 'frozen' && acc.strikes === 1 && <span className="pill pill-gold">1st Strike (Yellow)</span>}
-                    {acc.accountState !== 'frozen' && acc.strikes === 2 && <span className="pill pill-danger">2nd Strike (Red)</span>}
+                    {acc.accountState !== 'frozen' && acc.strikes === 1 && <span className="pill strike-pill-1">1st Strike · Yellow</span>}
+                    {acc.accountState !== 'frozen' && acc.strikes === 2 && <span className="pill strike-pill-2">2nd Strike · Orange</span>}
+                    {acc.accountState !== 'frozen' && acc.strikes >= 3 && <span className="pill strike-pill-3">3rd Strike · Recommended Ban</span>}
                   </div>
                 </div>
 

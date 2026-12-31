@@ -31,7 +31,15 @@ export function UserDashboard() {
   const myDisputes = disputes.filter((d) => d.buyerId === user.id || d.sellerId === user.id)
 
   const strikeBannerTone =
-    user.strikes >= 3 ? 'strike-card-frozen' : user.strikes === 2 ? 'strike-card-red' : user.strikes === 1 ? 'strike-card-yellow' : ''
+    user.accountState === 'frozen'
+      ? 'strike-card-frozen'
+      : user.strikes >= 3
+        ? 'strike-card-red'
+        : user.strikes === 2
+          ? 'strike-card-orange'
+          : user.strikes === 1
+            ? 'strike-card-yellow'
+            : ''
 
   const navItems: SidebarNavItem[] = [
     { id: 'overview', label: 'Trust Profile', icon: <LayoutDashboard size={17} /> },
@@ -63,10 +71,10 @@ export function UserDashboard() {
         <div className={`card card-pad ${strikeBannerTone}`} style={{ marginBottom: 18 }}>
           <strong>
             {user.strikes === 1
-              ? 'Warning 1/3 (Yellow) — Please follow deal rules.'
+              ? 'Strike 1/3 (Yellow Warning) — Please follow deal guidelines carefully.'
               : user.strikes === 2
-                ? 'Critical Warning 2/3 (Red) — One more strike freezes your account.'
-                : 'Strike 3/3 — Recommended for Permanent Freeze.'}
+                ? 'Strike 2/3 (Orange Serious Warning) — Next strike recommends a permanent ban.'
+                : 'Strike 3/3 (Deep Red) — Recommended for Permanent Ban! Admin review pending.'}
           </strong>
         </div>
       )}

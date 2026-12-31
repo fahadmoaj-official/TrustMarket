@@ -1,0 +1,111 @@
+import nodemailer from "nodemailer";
+import config from "../config";
+
+function buildOtpEmailHtml(name: string, otp: string): string {
+    const digits = otp
+        .split("")
+        .map(
+            (d) => `
+      <span style="display:inline-block;width:44px;height:52px;line-height:52px;margin:0 4px;background:#ECFDF5;border:2px solid #059669;border-radius:10px;font-family:'Courier New',monospace;font-size:24px;font-weight:800;color:#064E3B;text-align:center;">
+        ${d}
+      </span>`,
+        )
+        .join("");
+
+    return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Verify your TrustMarket email</title>
+</head>
+<body style="margin:0;padding:0;background:#F3F8F5;font-family:Inter,Arial,sans-serif;color:#0F172A;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:36px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:540px;background:#FFFFFF;border:1px solid #D1FAE5;border-radius:20px;overflow:hidden;box-shadow:0 12px 32px rgba(6,78,59,0.08);">
+          <!-- Header -->
+          <tr>
+            <td style="background:linear-gradient(135deg,#022C22,#059669);padding:28px 32px;text-align:center;color:#FFFFFF;">
+              <div style="display:inline-block;padding:6px 14px;border-radius:99px;background:rgba(255,255,255,0.16);font-size:11px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;margin-bottom:10px;">
+                Trust Before Transaction
+              </div>
+              <h1 style="margin:0;font-size:26px;font-weight:800;letter-spacing:-0.4px;">
+                Trust<span style="color:#6EE7B7;">Market</span>
+              </h1>
+            </td>
+          </tr>
+
+          <!-- Body -->
+          <tr>
+            <td style="padding:32px 32px 24px;text-align:center;">
+              <h2 style="margin:0 0 10px;font-size:20px;color:#064E3B;">Verify Your Email Address</h2>
+              <p style="margin:0 0 22px;font-size:14px;line-height:1.6;color:#475569;">
+                Hello <strong>${name}</strong>, welcome to TrustMarket! Enter the 6-digit verification code below to activate your account and access your profile.
+              </p>
+
+              <div style="margin:24px 0;">
+                ${digits}
+              </div>
+
+              <div style="display:inline-block;margin-top:8px;padding:8px 16px;border-radius:99px;background:#FFFBEB;border:1px solid #FDE68A;color:#92400E;font-size:12px;font-weight:600;">
+                This code expires in 10 minutes
+              </div>
+
+              <p style="margin:24px 0 0;font-size:12px;line-height:1.6;color:#64748B;">
+                Do not share this OTP with anyone. TrustMarket staff will never ask for your verification code.
+              </p>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="background:#F8FAFC;border-top:1px solid #E2E8F0;padding:18px 32px;text-align:center;font-size:11px;color:#64748B;">
+              © ${new Date().getFullYear()} TrustMarket · Trusted Transaction Layer<br/>
+              If you did not request this account, you can safely ignore this email.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+export async function sendOtpEmail(params: {
+    to: string;
+    name: string;
+    otp: string;
+}): Promise<{ delivered: boolean; previewMode: boolean }> {
+    const html = buildOtpEmailHtml(params.name, params.otp);
+    const subject = `${params.otp} is your TrustMarket verification code`;
+
+    if (config.smtp_host && config.smtp_user && config.smtp_pass) {
+        const transporter = nodemailer.createTransport({
+            host: config.smtp_host,
+            port: config.smtp_port,
+            secure: config.smtp_secure,
+            auth: {
+                user: config.smtp_user,
+                pass: config.smtp_pass,
+            },
+        });
+
+        await transporter.sendMail({
+            from: config.smtp_from,
+            to: params.to,
+            subject,
+            text: `Hello ${params.name}, your TrustMarket 6-digit verification code is ${params.otp}. It expires in 10 minutes.`,
+            html,
+        });
+
+        return { delivered: true, previewMode: false };
+    }
+
+    // Development fallback when SMTP credentials are not configured yet
+    console.log(
+        `[TrustMarket Mailer - DEV PREVIEW] To: ${params.to} | 6-Digit OTP: ${params.otp} (Configure SMTP_HOST, SMTP_USER, SMTP_PASS in backend/.env to deliver real emails)`,
+    );
+    return { delivered: false, previewMode: true };
+}

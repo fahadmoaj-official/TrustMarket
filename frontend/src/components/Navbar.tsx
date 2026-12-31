@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useApp } from '../context/useApp'
 import { COPY } from '../data/i18n'
 import type { NavRoute } from '../types'
+import { BackendStatusIndicator } from './BackendStatusIndicator'
 import { VerifiedBadge } from './VerifiedBadge'
 
 export function Navbar() {
@@ -67,6 +68,7 @@ export function Navbar() {
         </nav>
 
         <div className="nav-actions">
+          <BackendStatusIndicator />
           <button
             type="button"
             className="lang-toggle"
@@ -129,7 +131,7 @@ export function Navbar() {
             <>
               <button
                 type="button"
-                className={`desktop-only pill ${user.strikes === 2 ? 'pill-danger' : user.strikes === 1 ? 'pill-gold' : user.role === 'admin' ? '' : 'pill-green'}`}
+                className={`desktop-only pill ${user.strikes >= 3 ? 'strike-pill-3' : user.strikes === 2 ? 'strike-pill-2' : user.strikes === 1 ? 'strike-pill-1' : user.role === 'admin' ? '' : 'pill-green'}`}
                 style={{
                   background: user.role === 'admin' ? 'var(--green-950)' : undefined,
                   color: user.role === 'admin' ? '#D1FAE5' : undefined,

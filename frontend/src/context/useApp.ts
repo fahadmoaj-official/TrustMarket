@@ -76,6 +76,7 @@ export interface AppContextValue extends AppState {
   rejectVerification: (id: string, note: string) => void
   issueStrike: (userId: string, reason: string) => void
   freezeAccountPermanent: (userId: string) => void
+  unfreezeAccount: (userId: string, resetStrikes?: boolean) => void
   sendRoomInvite: (roomId: string, targetUserId: string) => { ok: boolean; error?: string }
   markNotificationRead: (notifId: string) => void
   createDealRoom: (payload: CreateRoomPayload, openAfter?: boolean) => DealRoom | null

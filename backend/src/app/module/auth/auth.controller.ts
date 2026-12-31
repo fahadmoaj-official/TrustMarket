@@ -1,122 +1,109 @@
-import { Request, Response } from 'express'
-import httpStatus from 'http-status'
-import { catchAsync } from '../../utils/catchAsync'
-import { sendResponse } from '../../utils/sendResponse'
-import { IRequestUser } from './auth.interface'
-import { AuthService } from './auth.service'
+import { Request, Response } from "express";
+import httpStatus from "http-status";
+import config from "../../config";
+import { AppError } from "../../utils/AppError";
+import { catchAsync } from "../../utils/catchAsync";
+import { sendResponse } from "../../utils/sendResponse";
+import { AuthService } from "./auth.service";
 
-const registerPatient = catchAsync(async (req: Request, res: Response) => {
-    const payload = req.body
-    const result = await AuthService.registerPatient(payload)
+const cookieOpts = (maxAge: number) => ({
+    httpOnly: true,
+    secure: config.node_env === "production",
+    sameSite: (config.node_env === "production" ? "none" : "lax") as "none" | "lax",
+    maxAge,
+});
 
-    const { accessToken, refreshToken, user, patient } = result
-
-    res.cookie("accessToken", accessToken, {
-        httpOnly: true,
-        secure: false,
-        sameSite: "none",
-        maxAge: 1000 * 60 * 60 * 24 // 24 hour or 1 day
-    })
-    res.cookie("refreshToken", refreshToken, {
-        httpOnly: true,
-        secure: false,
-        sameSite: "none",
-        maxAge: 1000 * 60 * 60 * 24 * 7 // 7 days
-    })
-
+const register = catchAsync(async (req: Request, res: Response) => {
+    const result = await AuthService.register(req.body);
     sendResponse(res, {
         statusCode: httpStatus.CREATED,
         success: true,
-        message: 'Patient registered successfully',
-        data: {
-            accessToken,
-            refreshToken,
-            user,
-            patient,
-        },
-    })
-})
+        message: "6-digit verification code sent to your email. Please verify to enter your account.",
+        data: result,
+    });
+});
 
-const loginUser = catchAsync(async (req: Request, res: Response) => {
-    const payload = req.body
-    const result = await AuthService.loginUser(payload)
-    const { accessToken, refreshToken } = result
-
-    res.cookie("accessToken", accessToken, {
-        httpOnly: true,
-        secure: false,
-        sameSite: "none",
-        maxAge: 1000 * 60 * 60 * 24 // 24 hour or 1 day
-    })
-    res.cookie("refreshToken", refreshToken, {
-        httpOnly: true,
-        secure: false,
-        sameSite: "none",
-        maxAge: 1000 * 60 * 60 * 24 * 7 // 7 days
-    })
-
+const verifyEmail = catchAsync(async (req: Request, res: Response) => {
+    const { email, otp } = req.body;
+    const result = await AuthService.verifyEmailOtp(email, otp);
+    res.cookie("accessToken", result.accessToken, cookieOpts(86400000));
+    res.cookie("refreshToken", result.refreshToken, cookieOpts(604800000));
     sendResponse(res, {
         statusCode: httpStatus.OK,
         success: true,
-        message: 'User logged in successfully',
-        data: {
-            accessToken,
-            refreshToken
-        },
-    })
-})
+        message: "Email verified successfully! Welcome to TrustMarket.",
+        data: result,
+    });
+});
+
+const resendOtp = catchAsync(async (req: Request, res: Response) => {
+    const { email } = req.body;
+    if (!email) throw new AppError(httpStatus.BAD_REQUEST, "Email is required.");
+    const result = await AuthService.resendEmailOtp(email);
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: result.alreadyVerified
+            ? "Email is already verified."
+            : "A new 6-digit verification code has been sent.",
+        data: result,
+    });
+});
+
+const login = catchAsync(async (req: Request, res: Response) => {
+    const result = await AuthService.login(req.body);
+    res.cookie("accessToken", result.accessToken, cookieOpts(86400000));
+    res.cookie("refreshToken", result.refreshToken, cookieOpts(604800000));
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Signed in successfully.",
+        data: result,
+    });
+});
+
+const logout = catchAsync(async (req: Request, res: Response) => {
+    if (req.user) await AuthService.logout(req.user.userId);
+    res.clearCookie("accessToken");
+    res.clearCookie("refreshToken");
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Signed out safely.",
+        data: null,
+    });
+});
 
 const getMe = catchAsync(async (req: Request, res: Response) => {
-    const user = req.user as unknown as IRequestUser
-
-    if (!user) {
-        throw new Error('User information is missing in the request')
-    }
-
-    const result = await AuthService.getMe(user)
+    const user = await AuthService.getMe(req.user!);
     sendResponse(res, {
         statusCode: httpStatus.OK,
         success: true,
-        message: 'User profile fetched successfully',
-        data: result,
-    })
-})
+        message: "Profile loaded.",
+        data: user,
+    });
+});
 
 const refreshToken = catchAsync(async (req: Request, res: Response) => {
-    if (!req.cookies.refreshToken) {
-        throw new Error('Refresh token is missing')
-    }
-    const result = await AuthService.refreshToken(req.cookies.refreshToken)
-    const { accessToken, refreshToken: newRefreshToken } = result
-
-    res.cookie("accessToken", accessToken, {
-        httpOnly: true,
-        secure: false,
-        sameSite: "none",
-        maxAge: 1000 * 60 * 60 * 24 // 24 hour or 1 day
-    })
-    res.cookie("refreshToken", newRefreshToken, {
-        httpOnly: true,
-        secure: false,
-        sameSite: "none",
-        maxAge: 1000 * 60 * 60 * 24 * 7 // 7 days
-    })
-
+    const token = req.cookies?.refreshToken || req.body?.refreshToken;
+    if (!token) throw new AppError(httpStatus.BAD_REQUEST, "Refresh token is missing.");
+    const tokens = await AuthService.refreshToken(token);
+    res.cookie("accessToken", tokens.accessToken, cookieOpts(86400000));
+    res.cookie("refreshToken", tokens.refreshToken, cookieOpts(604800000));
     sendResponse(res, {
         statusCode: httpStatus.OK,
         success: true,
-        message: 'New tokens generated successfully',
-        data: {
-            accessToken,
-            refreshToken: newRefreshToken,
-        },
-    })
-})
-
+        message: "Tokens refreshed.",
+        data: tokens,
+    });
+});
 
 export const AuthController = {
-    registerPatient,
-    loginUser,
+    register,
+    verifyEmail,
+    resendOtp,
+    login,
+    logout,
     getMe,
     refreshToken,
-}
+};

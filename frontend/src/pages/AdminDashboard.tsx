@@ -40,6 +40,7 @@ export function AdminDashboard() {
     rejectVerification,
     issueStrike,
     freezeAccountPermanent,
+    unfreezeAccount,
     resolveDispute,
     pendingVerificationCount,
     openDisputeCount,
@@ -121,12 +122,14 @@ export function AdminDashboard() {
                 {filteredUsers.map((acc) => {
                   const rowTone =
                     acc.accountState === 'frozen'
-                      ? { background: '#f1f5f9' }
-                      : acc.strikes === 2
-                        ? { background: '#fef2f2' }
-                        : acc.strikes === 1
-                          ? { background: '#fffbeb' }
-                          : undefined
+                      ? { background: '#e2e8f0' }
+                      : acc.strikes >= 3
+                        ? { background: '#fee2e2', boxShadow: 'inset 4px 0 0 #7f1d1d' }
+                        : acc.strikes === 2
+                          ? { background: '#fff7ed', boxShadow: 'inset 4px 0 0 #f97316' }
+                          : acc.strikes === 1
+                            ? { background: '#fefce8', boxShadow: 'inset 4px 0 0 #eab308' }
+                            : undefined
                   return (
                     <tr key={acc.id} style={rowTone}>
                       <td>
@@ -138,25 +141,36 @@ export function AdminDashboard() {
                         </div>
                       </td>
                       <td>
-                        <span className={`pill ${acc.strikes >= 2 ? 'pill-danger' : acc.strikes === 1 ? 'pill-gold' : 'pill-green'}`}>
-                          {acc.strikes}/3 {acc.strikes === 1 ? '(Yellow)' : acc.strikes === 2 ? '(Red)' : acc.strikes >= 3 ? '(Freeze!)' : ''}
+                        <span className={`pill ${acc.strikes >= 3 ? 'strike-pill-3' : acc.strikes === 2 ? 'strike-pill-2' : acc.strikes === 1 ? 'strike-pill-1' : 'pill-green'}`}>
+                          {acc.strikes}/3 {acc.strikes === 1 ? '(Yellow)' : acc.strikes === 2 ? '(Orange)' : acc.strikes >= 3 ? '(Permanent Ban Rec.)' : ''}
                         </span>
                       </td>
                       <td><strong>{acc.reliability.score || '—'}</strong>/100</td>
                       <td><span className={`pill ${acc.accountState === 'frozen' ? 'pill-danger' : 'pill-green'}`}>{acc.accountState === 'frozen' ? 'FROZEN' : 'Active'}</span></td>
                       <td style={{ textAlign: 'right' }}>
-                        {acc.role !== 'admin' && acc.accountState !== 'frozen' && (
-                          <div style={{ display: 'inline-flex', gap: 6 }}>
-                            {acc.strikes < 3 ? (
-                              <button type="button" className="btn btn-gold btn-sm" onClick={() => issueStrike(acc.id, 'Confirmed violation during Admin review')}>
-                                <ShieldAlert size={13} /> +1 Strike
+                        {acc.role !== 'admin' && (
+                          acc.accountState === 'frozen' ? (
+                            <div style={{ display: 'inline-flex', gap: 6 }}>
+                              <button type="button" className="btn btn-primary btn-sm" onClick={() => unfreezeAccount(acc.id, false)}>
+                                Unfreeze Account
                               </button>
-                            ) : (
-                              <button type="button" className="btn btn-danger btn-sm" onClick={() => freezeAccountPermanent(acc.id)}>
-                                <Ban size={13} /> Freeze Account
+                              <button type="button" className="btn btn-secondary btn-sm" onClick={() => unfreezeAccount(acc.id, true)}>
+                                Reset Strikes
                               </button>
-                            )}
-                          </div>
+                            </div>
+                          ) : (
+                            <div style={{ display: 'inline-flex', gap: 6 }}>
+                              {acc.strikes < 3 ? (
+                                <button type="button" className="btn btn-gold btn-sm" onClick={() => issueStrike(acc.id, 'Confirmed violation during Admin review')}>
+                                  <ShieldAlert size={13} /> +1 Strike
+                                </button>
+                              ) : (
+                                <button type="button" className="btn btn-danger btn-sm" onClick={() => freezeAccountPermanent(acc.id)}>
+                                  <Ban size={13} /> Freeze Account
+                                </button>
+                              )}
+                            </div>
+                          )
                         )}
                       </td>
                     </tr>
