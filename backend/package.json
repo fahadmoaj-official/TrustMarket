@@ -2,12 +2,12 @@
     "name": "trustmarket-backend",
     "version": "1.0.0",
     "description": "TrustMarket Trusted Transaction Layer API (Express + Prisma 7 + PostgreSQL)",
-    "main": "dist/src/server.js",
+    "main": "src/server.ts",
     "scripts": {
         "dev": "tsx watch src/server.ts",
         "build": "prisma generate && tsc",
         "postinstall": "prisma generate",
-        "start": "node dist/src/server.js",
+        "start": "tsx src/server.ts",
         "prisma:generate": "prisma generate",
         "prisma:push": "prisma db push",
         "prisma:migrate": "prisma migrate dev --name init_trustmarket",
@@ -35,7 +35,8 @@
         "http-status": "^2.1.0",
         "jsonwebtoken": "^9.0.3",
         "nodemailer": "^11.4.1",
-        "pg": "^8.22.0"
+        "pg": "^8.22.0",
+        "tsx": "^4.23.1"
     },
     "devDependencies": {
         "@types/bcryptjs": "^2.4.6",
@@ -47,7 +48,6 @@
         "@types/nodemailer": "^8.0.2",
         "@types/pg": "^8.20.0",
         "prisma": "^7.9.1",
-        "tsx": "^4.23.1",
         "typescript": "^7.0.2"
     }
 }
