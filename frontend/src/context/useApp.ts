@@ -65,7 +65,8 @@ export interface ActionResult {
 export interface AppContextValue extends AppState {
   route: NavRoute
   dataLoading: boolean
-  refreshFromServer: () => Promise<void>
+  apiBusy: boolean
+  refreshFromServer: (skipAuthCheck?: boolean) => Promise<void>
   setLang: (lang: Lang) => void
   navigate: (route: NavRoute) => void
   canAccessRoom: (room: DealRoom) => boolean

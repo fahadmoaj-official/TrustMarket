@@ -6,6 +6,7 @@ import { useApp } from './context/useApp'
 import { AdminDashboard } from './pages/AdminDashboard'
 import { DealRoomPage } from './pages/DealRoomPage'
 import { DisputesPage } from './pages/DisputesPage'
+import { DocsPage } from './pages/DocsPage'
 import { HomePage } from './pages/HomePage'
 import { HowVerifyPage } from './pages/HowVerifyPage'
 import { LoginPage } from './pages/LoginPage'
@@ -27,6 +28,7 @@ function AppShell() {
         {route === 'profiles' && <ProfilesPage />}
         {route === 'how_verify' && <HowVerifyPage />}
         {route === 'disputes' && <DisputesPage />}
+        {route === 'docs' && <DocsPage />}
         {route === 'verify' && <VerifyPage />}
         {route === 'login' && <LoginPage />}
         {route === 'dashboard' &&

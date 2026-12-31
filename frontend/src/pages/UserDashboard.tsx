@@ -2,6 +2,7 @@ import {
   Camera,
   Eye,
   LayoutDashboard,
+  Loader2,
   Lock,
   Plus,
   Scale,
@@ -15,6 +16,7 @@ import { ReliabilityCard } from '../components/ReliabilityCard'
 import { StatusPill } from '../components/VerifiedBadge'
 import { useApp } from '../context/useApp'
 import { CATEGORY_TEMPLATES, formatBDT } from '../data/seed'
+import { useActionBusy } from '../hooks/useActionBusy'
 import type { DisputeRecord } from '../types'
 import { VerifyPage } from './VerifyPage'
 
@@ -25,6 +27,7 @@ export function UserDashboard() {
   const [section, setSection] = useState<UserSection>('overview')
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [selectedDispute, setSelectedDispute] = useState<DisputeRecord | null>(null)
+  const { isBusy, run } = useActionBusy()
 
   const isVerified = user.verificationStatus === 'verified'
   const myRooms = rooms.filter((r) => r.sellerId === user.id || r.buyerId === user.id)
@@ -124,9 +127,11 @@ export function UserDashboard() {
             <div className="card card-pad" style={{ color: 'var(--text-muted)' }}>No deal rooms yet.</div>
           ) : (
             myRooms.map((r) => (
-              <div key={r.id} className="card card-pad room-list-row" style={{ cursor: 'pointer' }} onClick={() => openRoom(r.id)}>
+              <div key={r.id} className="card card-pad room-list-row" style={{ cursor: 'pointer' }} onClick={() => void run(`open-${r.id}`, () => openRoom(r.id))}>
                 <div>
-                  <span className="mono" style={{ fontSize: '0.76rem', color: 'var(--green-800)', fontWeight: 700 }}>{r.id}</span>
+                  <span className="mono" style={{ fontSize: '0.76rem', color: 'var(--green-800)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    {isBusy(`open-${r.id}`) && <Loader2 size={13} className="spin-icon" />} {r.id}
+                  </span>
                   <h3 style={{ fontSize: '1rem' }}>{r.title}</h3>
                   <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
                     {CATEGORY_TEMPLATES[r.category].name} · {r.sellerId === user.id ? 'Seller' : 'Buyer'}

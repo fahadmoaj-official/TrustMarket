@@ -1,14 +1,16 @@
-import { Search, Send, Star, User } from 'lucide-react'
+import { Loader2, Search, Send, Star, User } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { ReliabilityCard } from '../components/ReliabilityCard'
 import { VerifiedBadge } from '../components/VerifiedBadge'
 import { useApp } from '../context/useApp'
+import { useActionBusy } from '../hooks/useActionBusy'
 
 export function ProfilesPage() {
   const { accounts, rooms, user, isAuthenticated, sendRoomInvite, navigate } = useApp()
   const [query, setQuery] = useState('')
   const [inviteTarget, setInviteTarget] = useState<string | null>(null)
   const [selectedRoomId, setSelectedRoomId] = useState('')
+  const { isBusy, run } = useActionBusy()
 
   const publicUsers = useMemo(() => {
     const q = query.trim().toLowerCase().replace(/^@/, '')
@@ -25,11 +27,13 @@ export function ProfilesPage() {
 
   const myOpenRooms = rooms.filter((r) => r.sellerId === user.id && r.status === 'proposal_draft')
 
-  const handleSendInvite = (targetId: string) => {
+  const handleSendInvite = async (targetId: string) => {
     const rid = selectedRoomId || myOpenRooms[0]?.id
     if (!rid) return
-    sendRoomInvite(rid, targetId)
-    setInviteTarget(null)
+    await run(`inv-${targetId}`, async () => {
+      await sendRoomInvite(rid, targetId)
+      setInviteTarget(null)
+    })
   }
 
   return (
@@ -105,8 +109,9 @@ export function ProfilesPage() {
                               <option key={r.id} value={r.id}>{r.id} — {r.title}</option>
                             ))}
                           </select>
-                          <button type="button" className="btn btn-primary btn-sm" onClick={() => handleSendInvite(acc.id)}>
-                            <Send size={14} /> Send
+                          <button type="button" className="btn btn-primary btn-sm" disabled={isBusy(`inv-${acc.id}`)} onClick={() => void handleSendInvite(acc.id)}>
+                            {isBusy(`inv-${acc.id}`) ? <Loader2 size={14} className="spin-icon" /> : <Send size={14} />}
+                            {isBusy(`inv-${acc.id}`) ? 'Sending...' : 'Send'}
                           </button>
                         </>
                       ) : (

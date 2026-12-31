@@ -26,6 +26,7 @@ export function Footer() {
             <button type="button" className="footer-link" onClick={() => navigate('rooms')}>Deal Rooms</button>
             <button type="button" className="footer-link" onClick={() => navigate('disputes')}>Disputes</button>
             <button type="button" className="footer-link" onClick={() => navigate('how_verify')}>How Verification Works</button>
+            <button type="button" className="footer-link" onClick={() => navigate('docs')}>Docs (/docs)</button>
           </div>
           <div>
             <h4>Categories</h4>

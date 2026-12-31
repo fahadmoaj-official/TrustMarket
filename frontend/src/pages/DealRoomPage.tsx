@@ -7,6 +7,7 @@ import {
   Eye,
   FileUp,
   Lock,
+  Loader2,
   Paperclip,
   Send,
   ShieldCheck,
@@ -23,6 +24,7 @@ import { VerifiedBadge } from '../components/VerifiedBadge'
 import { useApp } from '../context/useApp'
 import { COPY } from '../data/i18n'
 import { CATEGORY_TEMPLATES, formatBDT } from '../data/seed'
+import { useActionBusy } from '../hooks/useActionBusy'
 
 const STEPS = [
   { key: 'proposal_draft', label: 'Offer' },
@@ -97,6 +99,7 @@ export function DealRoomPage() {
   const [rating, setRating] = useState(5)
   const [reviewText, setReviewText] = useState('')
   const [showDispute, setShowDispute] = useState(false)
+  const { isBusy, run } = useActionBusy()
   const [disputeReason, setDisputeReason] = useState('Item did not work or was wrong')
   const [disputeDesc, setDisputeDesc] = useState('')
   const [disputeFile, setDisputeFile] = useState<{ name: string; preview?: string } | null>(null)
@@ -197,50 +200,58 @@ export function DealRoomPage() {
     showToast(`Copied Room ID: ${room.id}`)
   }
 
-  const handleSendChat = (e: React.FormEvent) => {
+  const handleSendChat = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!chatText.trim() && !chatFile) return
-    sendRoomMessage(room.id, chatText, chatFile ?? undefined)
-    setChatText('')
-    setChatFile(null)
+    const text = chatText
+    const file = chatFile
+    await run('chat', async () => {
+      await sendRoomMessage(room.id, text, file ?? undefined)
+      setChatText('')
+      setChatFile(null)
+    })
   }
 
-  const handleDeliver = (e: React.FormEvent) => {
+  const handleDeliver = async (e: React.FormEvent) => {
     e.preventDefault()
-    submitDeliveryProof(
-      room.id,
-      deliveryNote.trim() || 'Item sent as promised.',
-      deliveryFile?.name ?? 'delivery-proof.png',
-      deliveryFile?.preview,
-    )
-    setDeliveryNote('')
-    setDeliveryFile(null)
+    await run('deliver', async () => {
+      await submitDeliveryProof(
+        room.id,
+        deliveryNote.trim() || 'Item sent as promised.',
+        deliveryFile?.name ?? 'delivery-proof.png',
+        deliveryFile?.preview,
+      )
+      setDeliveryNote('')
+      setDeliveryFile(null)
+    })
   }
 
   const handleOpenDispute = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!disputeDesc.trim()) return
-    const res = await submitRoomDispute({
-      roomId: room.id,
-      reason: disputeReason,
-      description: disputeDesc.trim(),
-      evidence: [
-        {
-          submittedByRole: isSeller ? 'seller' : 'buyer',
-          submittedByName: user.name,
-          label: isSeller ? 'Seller Proof' : 'Buyer Proof',
-          fileName: disputeFile?.name ?? 'proof-screenshot.png',
-          previewUrl: disputeFile?.preview,
-          type: 'screenshot',
-          note: disputeDesc.trim(),
-        },
-      ],
+    await run('dispute', async () => {
+      const res = await submitRoomDispute({
+        roomId: room.id,
+        reason: disputeReason,
+        description: disputeDesc.trim(),
+        evidence: [
+          {
+            submittedByRole: isSeller ? 'seller' : 'buyer',
+            submittedByName: user.name,
+            label: isSeller ? 'Seller Proof' : 'Buyer Proof',
+            fileName: disputeFile?.name ?? 'proof-screenshot.png',
+            previewUrl: disputeFile?.preview,
+            type: 'screenshot',
+            note: disputeDesc.trim(),
+          },
+        ],
+      })
+      if (res.ok) {
+        setShowDispute(false)
+        setDisputeDesc('')
+        setDisputeFile(null)
+      }
     })
-    if (res.ok) {
-      setShowDispute(false)
-      setDisputeDesc('')
-      setDisputeFile(null)
-    }
   }
 
   return (
@@ -316,7 +327,8 @@ export function DealRoomPage() {
                   {inviteCandidates.map((cand) => (
                     <div key={cand.id} className="mini-row">
                       <span style={{ fontSize: '0.82rem' }}><strong>{cand.name}</strong> (@{cand.username} · {cand.id})</span>
-                      <button type="button" className="btn btn-primary btn-sm" onClick={() => { sendRoomInvite(room.id, cand.id); setInviteQuery('') }}>
+                      <button type="button" className="btn btn-primary btn-sm" disabled={isBusy(`inv-${cand.id}`)} onClick={() => void run(`inv-${cand.id}`, async () => { await sendRoomInvite(room.id, cand.id); setInviteQuery('') })}>
+                        {isBusy(`inv-${cand.id}`) && <Loader2 size={13} className="spin-icon" />}
                         Invite
                       </button>
                     </div>
@@ -341,8 +353,8 @@ export function DealRoomPage() {
                   {isBuyer ? (
                     <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
                       <span style={{ fontSize: '0.86rem' }}>Happy with these terms? Lock the room permanently.</span>
-                      <button type="button" className="btn btn-primary" onClick={() => acceptAndLockProposal(room.id)}>
-                        <Lock size={16} /> Lock Deal (Buyer)
+                      <button type="button" className="btn btn-primary" disabled={isBusy('lock')} onClick={() => void run('lock', () => acceptAndLockProposal(room.id))}>
+                        {isBusy('lock') ? <Loader2 size={16} className="spin-icon" /> : <Lock size={16} />} Lock Deal (Buyer)
                       </button>
                     </div>
                   ) : (
@@ -385,7 +397,10 @@ export function DealRoomPage() {
                           <span>{deliveryFile ? deliveryFile.name : 'Attach Proof'}</span>
                           <input type="file" accept="image/*,.pdf,.mp4" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) readAttachment(f, setDeliveryFile) }} />
                         </label>
-                        <button type="submit" className="btn btn-gold btn-sm"><FileUp size={15} /> Send Delivery</button>
+                        <button type="submit" className="btn btn-gold btn-sm" disabled={isBusy('deliver')}>
+                          {isBusy('deliver') ? <Loader2 size={15} className="spin-icon" /> : <FileUp size={15} />}
+                          {isBusy('deliver') ? 'Sending...' : 'Send Delivery'}
+                        </button>
                       </div>
                     </form>
                   ) : (
@@ -409,8 +424,8 @@ export function DealRoomPage() {
                       <Lock size={30} color="#fff" />
                       <strong>Delivery Sealed for Protection</strong>
                       <p>{t.revealNote}</p>
-                      <button type="button" className="btn btn-primary" onClick={() => revealDelivery(room.id)}>
-                        <Eye size={16} /> {t.revealItem}
+                      <button type="button" className="btn btn-primary" disabled={isBusy('reveal')} onClick={() => void run('reveal', () => revealDelivery(room.id))}>
+                        {isBusy('reveal') ? <Loader2 size={16} className="spin-icon" /> : <Eye size={16} />} {t.revealItem}
                       </button>
                     </div>
                   )}
@@ -421,7 +436,8 @@ export function DealRoomPage() {
                         <Clock size={18} />
                         <strong>6-Hour Check Timer: {formatRemaining(remainingMs)}</strong>
                       </div>
-                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => fastForwardInspectionExpiry(room.id)}>
+                      <button type="button" className="btn btn-secondary btn-sm" disabled={isBusy('expire')} onClick={() => void run('expire', () => fastForwardInspectionExpiry(room.id))}>
+                        {isBusy('expire') && <Loader2 size={13} className="spin-icon" />}
                         Demo: Expire 6h Now
                       </button>
                     </div>
@@ -451,8 +467,8 @@ export function DealRoomPage() {
                         <button type="button" className="btn btn-danger btn-sm" onClick={() => setShowDispute((v) => !v)}>
                           <AlertTriangle size={15} /> {t.reportProblem}
                         </button>
-                        <button type="button" className="btn btn-primary" disabled={!allChecked} onClick={() => confirmAndRelease(room.id, rating, reviewText)}>
-                          <CheckCircle2 size={16} /> {t.confirmPay}
+                        <button type="button" className="btn btn-primary" disabled={!allChecked || isBusy('confirm')} onClick={() => void run('confirm', () => confirmAndRelease(room.id, rating, reviewText))}>
+                          {isBusy('confirm') ? <Loader2 size={16} className="spin-icon" /> : <CheckCircle2 size={16} />} {t.confirmPay}
                         </button>
                       </div>
                     </>
@@ -501,7 +517,10 @@ export function DealRoomPage() {
                   </label>
                   <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowDispute(false)}>Cancel</button>
-                    <button type="submit" className="btn btn-danger btn-sm">Submit</button>
+                    <button type="submit" className="btn btn-danger btn-sm" disabled={isBusy('dispute')}>
+                      {isBusy('dispute') && <Loader2 size={14} className="spin-icon" />}
+                      {isBusy('dispute') ? 'Submitting...' : 'Submit'}
+                    </button>
                   </div>
                 </form>
               )}
@@ -556,7 +575,9 @@ export function DealRoomPage() {
                   value={chatText}
                   onChange={(e) => { setChatText(e.target.value); signalTyping(room.id) }}
                 />
-                <button type="submit" className="btn btn-primary btn-sm"><Send size={15} /></button>
+                <button type="submit" className="btn btn-primary btn-sm" disabled={isBusy('chat')}>
+                  {isBusy('chat') ? <Loader2 size={15} className="spin-icon" /> : <Send size={15} />}
+                </button>
               </form>
             </div>
           </div>

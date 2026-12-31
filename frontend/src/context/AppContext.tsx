@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { toast as sonnerToast } from 'sonner'
 import type { Lang } from '../data/i18n'
 import { INITIAL_USER } from '../data/seed'
-import { api, clearTokens, purgeLegacyLocalStorage, setTokens } from '../lib/api'
+import { api, clearTokens, purgeLegacyLocalStorage, setTokens, subscribeApiBusy } from '../lib/api'
 import type {
   AuditLog,
   ChatMessage,
@@ -359,11 +359,27 @@ function isRoomLockedPrivate(room: DealRoom): boolean {
   return room.status !== 'proposal_draft'
 }
 
+function getInitialRoute(): NavRoute {
+  if (typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/docs') {
+    return 'docs'
+  }
+  return 'home'
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppState>(emptyState)
-  const [route, setRoute] = useState<NavRoute>('home')
+  const [route, setRoute] = useState<NavRoute>(getInitialRoute)
   const [dataLoading, setDataLoading] = useState(true)
+  const [apiBusy, setApiBusy] = useState(false)
   const [toast] = useState<string | null>(null)
+
+  useEffect(() => subscribeApiBusy(setApiBusy), [])
+
+  useEffect(() => {
+    const onPop = () => setRoute(getInitialRoute())
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
 
   useEffect(() => {
     document.documentElement.setAttribute('data-lang', state.lang)
@@ -476,14 +492,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [mergeRooms],
   )
 
-  const refreshFromServer = useCallback(async () => {
+  const refreshFromServer = useCallback(async (skipAuthCheck = false) => {
     setDataLoading(true)
     try {
-      const meRes = await api.auth.me()
-      if (meRes.ok && meRes.data) {
-        const liveUser = mapBackendUser(meRes.data)
-        await loadAuthenticatedData(liveUser)
-        return
+      if (!skipAuthCheck) {
+        const meRes = await api.auth.me()
+        if (meRes.ok && meRes.data) {
+          const liveUser = mapBackendUser(meRes.data)
+          await loadAuthenticatedData(liveUser)
+          return
+        }
       }
 
       const [pubUsersRes, openRoomsRes] = await Promise.all([
@@ -494,6 +512,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ...prev,
         isAuthenticated: false,
         user: INITIAL_USER,
+        activeRoomId: null,
         accounts:
           pubUsersRes.ok && Array.isArray(pubUsersRes.data)
             ? pubUsersRes.data.map((u) => mapBackendUser(u))
@@ -523,6 +542,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const navigate = useCallback((next: NavRoute) => {
     setRoute(next)
+    if (typeof window !== 'undefined') {
+      const nextPath = next === 'docs' ? '/docs' : '/'
+      if (window.location.pathname !== nextPath) {
+        window.history.pushState({}, '', nextPath)
+      }
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [])
 
@@ -687,12 +712,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
   )
 
   const logout = useCallback(async () => {
-    await api.auth.logout()
+    try {
+      await api.auth.logout()
+    } catch {
+      // ignore logout network errors and clear local session state immediately
+    }
     clearTokens()
-    setRoute('home')
-    await refreshFromServer()
+    // Reset authenticated UI state immediately before fetching public data
+    setState((prev) => ({
+      ...prev,
+      isAuthenticated: false,
+      user: INITIAL_USER,
+      activeRoomId: null,
+      disputes: [],
+      verifications: [],
+      notifications: [],
+      auditLogs: [],
+    }))
+    navigate('home')
+    await refreshFromServer(true)
     sonnerToast.success('Signed out safely.')
-  }, [refreshFromServer])
+  }, [navigate, refreshFromServer])
 
   const submitIdentityVerification = useCallback(
     async (payload: SubmitIdentityPayload): Promise<string | null> => {
@@ -1076,6 +1116,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ...state,
         route,
         dataLoading,
+        apiBusy,
         refreshFromServer,
         setLang,
         navigate,

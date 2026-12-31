@@ -2,6 +2,7 @@ import {
   ArrowRight,
   Award,
   KeyRound,
+  Loader2,
   Lock,
   Plus,
   Scale,
@@ -14,12 +15,14 @@ import { VerifiedBadge } from '../components/VerifiedBadge'
 import { useApp } from '../context/useApp'
 import { COPY } from '../data/i18n'
 import { CATEGORY_TEMPLATES } from '../data/seed'
+import { useActionBusy } from '../hooks/useActionBusy'
 
 export function HomePage() {
   const { navigate, joinRoomByCode, openRoom, isAuthenticated, lang } = useApp()
   const t = COPY[lang]
   const [code, setCode] = useState('')
   const [joinError, setJoinError] = useState('')
+  const { isBusy, run } = useActionBusy()
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -27,8 +30,10 @@ export function HomePage() {
       setJoinError('Enter a Deal Room ID (e.g., TM-TKT-204).')
       return
     }
-    const res = await joinRoomByCode(code)
-    if (!res.ok) setJoinError(res.error ?? 'Room not found.')
+    await run('join', async () => {
+      const res = await joinRoomByCode(code)
+      if (!res.ok) setJoinError(res.error ?? 'Room not found.')
+    })
   }
 
   return (
@@ -70,8 +75,9 @@ export function HomePage() {
                   setJoinError('')
                 }}
               />
-              <button type="submit" className="btn btn-secondary btn-lg">
-                {t.join}
+              <button type="submit" className="btn btn-secondary btn-lg" disabled={isBusy('join')}>
+                {isBusy('join') && <Loader2 size={16} className="spin-icon" />}
+                {isBusy('join') ? 'Joining...' : t.join}
               </button>
             </form>
           </div>

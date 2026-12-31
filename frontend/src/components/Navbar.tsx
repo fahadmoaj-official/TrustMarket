@@ -1,9 +1,8 @@
-import { Bell, Globe, LogIn, LogOut, Menu, ShieldCheck, User, X } from 'lucide-react'
+import { Bell, Globe, Loader2, LogIn, LogOut, Menu, ShieldCheck, User, X } from 'lucide-react'
 import { useState } from 'react'
 import { useApp } from '../context/useApp'
 import { COPY } from '../data/i18n'
 import type { NavRoute } from '../types'
-import { BackendStatusIndicator } from './BackendStatusIndicator'
 import { VerifiedBadge } from './VerifiedBadge'
 
 export function Navbar() {
@@ -19,18 +18,21 @@ export function Navbar() {
     unreadNotificationsCount,
     markNotificationRead,
     openRoom,
+    apiBusy,
+    dataLoading,
   } = useApp()
   const [menuOpen, setMenuOpen] = useState(false)
   const [bellOpen, setBellOpen] = useState(false)
+  const [loggingOut, setLoggingOut] = useState(false)
   const t = COPY[lang]
 
-  // "Verify ID" intentionally removed from top navbar — replaced with "How Verification Works"
   const navItems: { route: NavRoute; label: string }[] = [
     { route: 'home', label: t.navHome },
     { route: 'rooms', label: t.navRooms },
     { route: 'profiles', label: t.navProfiles },
     { route: 'how_verify', label: t.navHowVerify },
     { route: 'disputes', label: t.navDisputes },
+    { route: 'docs', label: t.navDocs },
   ]
 
   const myNotifications = notifications.filter((n) => n.toUserId === user.id)
@@ -39,6 +41,17 @@ export function Navbar() {
     navigate(r)
     setMenuOpen(false)
     setBellOpen(false)
+  }
+
+  const handleLogout = async () => {
+    setLoggingOut(true)
+    try {
+      await logout()
+    } finally {
+      setLoggingOut(false)
+      setMenuOpen(false)
+      setBellOpen(false)
+    }
   }
 
   return (
@@ -68,7 +81,6 @@ export function Navbar() {
         </nav>
 
         <div className="nav-actions">
-          <BackendStatusIndicator />
           <button
             type="button"
             className="lang-toggle"
@@ -108,9 +120,9 @@ export function Navbar() {
                           key={n.id}
                           className={`notif-item ${!n.read ? 'unread' : ''} ${n.type === 'warning' ? 'is-warn' : ''}`}
                           onClick={() => {
-                            markNotificationRead(n.id)
+                            void markNotificationRead(n.id)
                             setBellOpen(false)
-                            if (n.roomId) openRoom(n.roomId)
+                            if (n.roomId) void openRoom(n.roomId)
                           }}
                         >
                           <div style={{ fontWeight: 700, fontSize: '0.82rem' }}>{n.title}</div>
@@ -143,8 +155,14 @@ export function Navbar() {
                 {user.verificationStatus === 'verified' ? <VerifiedBadge size={15} /> : <User size={14} />}
                 <span>{user.name.split(' ')[0]} · {t.dashboard}</span>
               </button>
-              <button type="button" className="btn btn-secondary btn-sm desktop-only" onClick={logout}>
-                <LogOut size={15} />
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm desktop-only"
+                onClick={() => void handleLogout()}
+                disabled={loggingOut}
+                title={t.logout}
+              >
+                {loggingOut ? <Loader2 size={15} className="spin-icon" /> : <LogOut size={15} />}
               </button>
             </>
           ) : (
@@ -158,6 +176,9 @@ export function Navbar() {
           </button>
         </div>
       </div>
+
+      {/* Slim global top loading bar for any in-flight server request */}
+      {(apiBusy || dataLoading) && <div className="global-api-loader" aria-hidden="true" />}
 
       {menuOpen && (
         <div className="mobile-drawer">
@@ -175,7 +196,15 @@ export function Navbar() {
           {isAuthenticated ? (
             <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
               <button type="button" className="btn btn-primary btn-sm" onClick={() => handleNav('dashboard')}>Open Dashboard</button>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => { logout(); setMenuOpen(false) }}>Sign Out</button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={loggingOut}
+                onClick={() => void handleLogout()}
+              >
+                {loggingOut ? <Loader2 size={15} className="spin-icon" /> : <LogOut size={15} />}
+                {loggingOut ? 'Signing out...' : 'Sign Out'}
+              </button>
             </div>
           ) : (
             <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 8 }} onClick={() => handleNav('login')}>

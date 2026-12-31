@@ -72,8 +72,8 @@ const login = catchAsync(async (req: Request, res: Response) => {
 
 const logout = catchAsync(async (req: Request, res: Response) => {
     if (req.user) await AuthService.logout(req.user.userId);
-    res.clearCookie("accessToken");
-    res.clearCookie("refreshToken");
+    res.clearCookie("accessToken", cookieOpts(0));
+    res.clearCookie("refreshToken", cookieOpts(0));
     sendResponse(res, {
         statusCode: httpStatus.OK,
         success: true,

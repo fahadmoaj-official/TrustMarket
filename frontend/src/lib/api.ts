@@ -17,6 +17,23 @@ export const BACKEND_ORIGIN = API_BASE.replace(/\/api\/v\d+$/i, '')
 let memoryAccessToken: string | null = null
 let memoryRefreshToken: string | null = null
 
+let inFlightCount = 0
+const busyListeners = new Set<(busy: boolean) => void>()
+
+function setInFlightDelta(delta: number) {
+  inFlightCount = Math.max(0, inFlightCount + delta)
+  const busy = inFlightCount > 0
+  busyListeners.forEach((fn) => fn(busy))
+}
+
+export function subscribeApiBusy(cb: (busy: boolean) => void): () => void {
+  busyListeners.add(cb)
+  cb(inFlightCount > 0)
+  return () => {
+    busyListeners.delete(cb)
+  }
+}
+
 export function purgeLegacyLocalStorage() {
   try {
     const toDelete: string[] = []
@@ -104,6 +121,7 @@ export async function apiRequest<T>(
   }
   if (memoryAccessToken) headers.Authorization = `Bearer ${memoryAccessToken}`
 
+  setInFlightDelta(1)
   try {
     const res = await fetch(`${API_BASE}${path}`, {
       ...options,
@@ -138,6 +156,8 @@ export async function apiRequest<T>(
       status: 0,
       message: 'Backend server unreachable. Please wait a moment and try again.',
     }
+  } finally {
+    setInFlightDelta(-1)
   }
 }
 

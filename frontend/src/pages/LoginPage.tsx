@@ -4,6 +4,7 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  Loader2,
   Lock,
   MailCheck,
   RefreshCcw,
@@ -293,7 +294,8 @@ export function LoginPage() {
                 )}
 
                 <button type="submit" className="btn btn-primary btn-lg" disabled={loading} style={{ width: '100%' }}>
-                  <CheckCircle2 size={17} /> {loading ? 'Verifying...' : isBn ? 'ওটিপি যাচাই ও প্রবেশ করুন' : 'Verify & Enter Account'}
+                  {loading ? <Loader2 size={17} className="spin-icon" /> : <CheckCircle2 size={17} />}
+                  {loading ? (isBn ? 'যাচাই হচ্ছে...' : 'Verifying...') : isBn ? 'ওটিপি যাচাই ও প্রবেশ করুন' : 'Verify & Enter Account'}
                 </button>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -301,7 +303,8 @@ export function LoginPage() {
                     ← {isBn ? 'ফিরে যান' : 'Back'}
                   </button>
                   <button type="button" className="btn btn-secondary btn-sm" disabled={loading} onClick={handleResendOtp}>
-                    <RefreshCcw size={14} /> {isBn ? 'পুনরায় পাঠান' : 'Resend OTP'}
+                    {loading ? <Loader2 size={14} className="spin-icon" /> : <RefreshCcw size={14} />}
+                    {isBn ? 'পুনরায় পাঠান' : 'Resend OTP'}
                   </button>
                 </div>
               </form>
@@ -365,8 +368,11 @@ export function LoginPage() {
                   {error && <div className="pill pill-danger" style={{ borderRadius: 10, padding: '8px 12px', whiteSpace: 'normal' }}>{error}</div>}
 
                   <button type="submit" className="btn btn-primary btn-lg" disabled={loading} style={{ width: '100%' }}>
+                    {loading && <Loader2 size={17} className="spin-icon" />}
                     {loading
-                      ? isBn ? 'ডাটাবেজে সেভ হচ্ছে...' : 'Connecting to database...'
+                      ? mode === 'login'
+                        ? isBn ? 'লগইন হচ্ছে...' : 'Logging in...'
+                        : isBn ? 'রেজিস্টার হচ্ছে...' : 'Registering...'
                       : mode === 'login'
                         ? isBn ? 'লগইন করুন →' : 'Sign In →'
                         : isBn ? 'রেজিস্টার' : 'Register'}

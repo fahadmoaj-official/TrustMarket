@@ -6,6 +6,7 @@ import {
   FileKey2,
   FileText,
   LayoutDashboard,
+  Loader2,
   Lock,
   Scale,
   Search,
@@ -21,6 +22,7 @@ import { DashboardShell, type SidebarNavItem } from '../components/DashboardShel
 import { VerifiedBadge } from '../components/VerifiedBadge'
 import { useApp } from '../context/useApp'
 import { CATEGORY_TEMPLATES, formatBDT } from '../data/seed'
+import { useActionBusy } from '../hooks/useActionBusy'
 import type { DisputeRecord, VerificationSubmission } from '../types'
 import { openLegalReportPdf } from '../utils/exportLegalReport'
 
@@ -52,6 +54,7 @@ export function AdminDashboard() {
   const [userSearch, setUserSearch] = useState('')
   const [selectedDispute, setSelectedDispute] = useState<DisputeRecord | null>(null)
   const [selectedKyc, setSelectedKyc] = useState<VerificationSubmission | null>(null)
+  const { isBusy, run } = useActionBusy()
 
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase()
@@ -96,7 +99,10 @@ export function AdminDashboard() {
             {navItems.find((n) => n.id === section)?.label}
           </h1>
         </div>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => void resetDemoState()}>Refresh Database</button>
+        <button type="button" className="btn btn-secondary btn-sm" disabled={isBusy('refresh')} onClick={() => void run('refresh', resetDemoState)}>
+          {isBusy('refresh') && <Loader2 size={14} className="spin-icon" />}
+          {isBusy('refresh') ? 'Refreshing...' : 'Refresh Database'}
+        </button>
       </div>
 
       {section === 'overview' && (
@@ -151,22 +157,44 @@ export function AdminDashboard() {
                         {acc.role !== 'admin' && (
                           acc.accountState === 'frozen' ? (
                             <div style={{ display: 'inline-flex', gap: 6 }}>
-                              <button type="button" className="btn btn-primary btn-sm" onClick={() => unfreezeAccount(acc.id, false)}>
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                disabled={isBusy(`unfreeze-${acc.id}`)}
+                                onClick={() => void run(`unfreeze-${acc.id}`, () => unfreezeAccount(acc.id, false))}
+                              >
+                                {isBusy(`unfreeze-${acc.id}`) && <Loader2 size={13} className="spin-icon" />}
                                 Unfreeze Account
                               </button>
-                              <button type="button" className="btn btn-secondary btn-sm" onClick={() => unfreezeAccount(acc.id, true)}>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                disabled={isBusy(`reset-${acc.id}`)}
+                                onClick={() => void run(`reset-${acc.id}`, () => unfreezeAccount(acc.id, true))}
+                              >
+                                {isBusy(`reset-${acc.id}`) && <Loader2 size={13} className="spin-icon" />}
                                 Reset Strikes
                               </button>
                             </div>
                           ) : (
                             <div style={{ display: 'inline-flex', gap: 6 }}>
                               {acc.strikes < 3 ? (
-                                <button type="button" className="btn btn-gold btn-sm" onClick={() => issueStrike(acc.id, 'Confirmed violation during Admin review')}>
-                                  <ShieldAlert size={13} /> +1 Strike
+                                <button
+                                  type="button"
+                                  className="btn btn-gold btn-sm"
+                                  disabled={isBusy(`strike-${acc.id}`)}
+                                  onClick={() => void run(`strike-${acc.id}`, () => issueStrike(acc.id, 'Confirmed violation during Admin review'))}
+                                >
+                                  {isBusy(`strike-${acc.id}`) ? <Loader2 size={13} className="spin-icon" /> : <ShieldAlert size={13} />} +1 Strike
                                 </button>
                               ) : (
-                                <button type="button" className="btn btn-danger btn-sm" onClick={() => freezeAccountPermanent(acc.id)}>
-                                  <Ban size={13} /> Freeze Account
+                                <button
+                                  type="button"
+                                  className="btn btn-danger btn-sm"
+                                  disabled={isBusy(`freeze-${acc.id}`)}
+                                  onClick={() => void run(`freeze-${acc.id}`, () => freezeAccountPermanent(acc.id))}
+                                >
+                                  {isBusy(`freeze-${acc.id}`) ? <Loader2 size={13} className="spin-icon" /> : <Ban size={13} />} Freeze Account
                                 </button>
                               )}
                             </div>
@@ -301,13 +329,31 @@ export function AdminDashboard() {
             {selectedKyc.status === 'pending' && (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
                 {selectedKyc.govApiStatus !== 'matched' && (
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => runGovApiCheck(selectedKyc.id)}>Re-check BD Gov API</button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={isBusy(`gov-${selectedKyc.id}`)}
+                    onClick={() => void run(`gov-${selectedKyc.id}`, () => runGovApiCheck(selectedKyc.id))}
+                  >
+                    {isBusy(`gov-${selectedKyc.id}`) && <Loader2 size={14} className="spin-icon" />}
+                    Re-check BD Gov API
+                  </button>
                 )}
-                <button type="button" className="btn btn-danger btn-sm" onClick={() => { rejectVerification(selectedKyc.id, 'Retake live frame.'); setSelectedKyc(null) }}>
-                  <XCircle size={15} /> Reject
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  disabled={isBusy(`rej-${selectedKyc.id}`)}
+                  onClick={() => void run(`rej-${selectedKyc.id}`, async () => { await rejectVerification(selectedKyc.id, 'Retake live frame.'); setSelectedKyc(null) })}
+                >
+                  {isBusy(`rej-${selectedKyc.id}`) ? <Loader2 size={15} className="spin-icon" /> : <XCircle size={15} />} Reject
                 </button>
-                <button type="button" className="btn btn-primary btn-sm" disabled={selectedKyc.govApiStatus !== 'matched'} onClick={() => { approveVerification(selectedKyc.id); setSelectedKyc(null) }}>
-                  <CheckCircle2 size={15} /> Approve Verified Badge
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={selectedKyc.govApiStatus !== 'matched' || isBusy(`app-${selectedKyc.id}`)}
+                  onClick={() => void run(`app-${selectedKyc.id}`, async () => { await approveVerification(selectedKyc.id); setSelectedKyc(null) })}
+                >
+                  {isBusy(`app-${selectedKyc.id}`) ? <Loader2 size={15} className="spin-icon" /> : <CheckCircle2 size={15} />} Approve Verified Badge
                 </button>
               </div>
             )}
@@ -362,15 +408,31 @@ export function AdminDashboard() {
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                   {selectedDispute.status !== 'resolved' && (
                     <>
-                      <button type="button" className="btn btn-gold btn-sm" onClick={() => { resolveDispute(selectedDispute.id, 'strike_seller', 'Seller at fault — strike issued & rating lowered.'); setSelectedDispute(null) }}>
-                        <ShieldAlert size={14} /> Strike Seller ({sellerStrikes}/3 → {Math.min(3, sellerStrikes + 1)}/3)
+                      <button
+                        type="button"
+                        className="btn btn-gold btn-sm"
+                        disabled={isBusy(`dsp-s-${selectedDispute.id}`)}
+                        onClick={() => void run(`dsp-s-${selectedDispute.id}`, async () => { await resolveDispute(selectedDispute.id, 'strike_seller', 'Seller at fault — strike issued & rating lowered.'); setSelectedDispute(null) })}
+                      >
+                        {isBusy(`dsp-s-${selectedDispute.id}`) ? <Loader2 size={14} className="spin-icon" /> : <ShieldAlert size={14} />} Strike Seller ({sellerStrikes}/3 → {Math.min(3, sellerStrikes + 1)}/3)
                       </button>
-                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => { resolveDispute(selectedDispute.id, 'release_seller', 'Seller proof valid — closed.'); setSelectedDispute(null) }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        disabled={isBusy(`dsp-d-${selectedDispute.id}`)}
+                        onClick={() => void run(`dsp-d-${selectedDispute.id}`, async () => { await resolveDispute(selectedDispute.id, 'release_seller', 'Seller proof valid — closed.'); setSelectedDispute(null) })}
+                      >
+                        {isBusy(`dsp-d-${selectedDispute.id}`) && <Loader2 size={14} className="spin-icon" />}
                         Dismiss Complaint
                       </button>
                       {sellerStrikes >= 2 && (
-                        <button type="button" className="btn btn-danger btn-sm" onClick={() => { resolveDispute(selectedDispute.id, 'account_frozen', '3rd strike reached — account permanently frozen.'); setSelectedDispute(null) }}>
-                          <Ban size={14} /> Recommend Freeze (Permanent)
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          disabled={isBusy(`dsp-f-${selectedDispute.id}`)}
+                          onClick={() => void run(`dsp-f-${selectedDispute.id}`, async () => { await resolveDispute(selectedDispute.id, 'account_frozen', '3rd strike reached — account permanently frozen.'); setSelectedDispute(null) })}
+                        >
+                          {isBusy(`dsp-f-${selectedDispute.id}`) ? <Loader2 size={14} className="spin-icon" /> : <Ban size={14} />} Recommend Freeze (Permanent)
                         </button>
                       )}
                     </>

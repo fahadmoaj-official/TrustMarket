@@ -8,6 +8,7 @@ export type NavRoute =
   | 'verify'
   | 'login'
   | 'dashboard'
+  | 'docs'
 
 export type AccountRole = 'admin' | 'user'
 

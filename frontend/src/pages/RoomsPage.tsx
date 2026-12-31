@@ -1,6 +1,7 @@
 import {
   ArrowRight,
   KeyRound,
+  Loader2,
   Lock,
   Plus,
   Search,
@@ -11,6 +12,7 @@ import { CreateRoomModal } from '../components/CreateRoomModal'
 import { VerifiedBadge } from '../components/VerifiedBadge'
 import { useApp } from '../context/useApp'
 import { CATEGORY_TEMPLATES, formatBDT } from '../data/seed'
+import { useActionBusy } from '../hooks/useActionBusy'
 import type { DealStatus } from '../types'
 
 function statusBadge(status: DealStatus) {
@@ -28,11 +30,14 @@ export function RoomsPage() {
   const [joinCode, setJoinCode] = useState('')
   const [joinError, setJoinError] = useState('')
   const [showCreate, setShowCreate] = useState(false)
+  const { isBusy, run } = useActionBusy()
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault()
-    const res = await joinRoomByCode(joinCode)
-    if (!res.ok) setJoinError(res.error ?? 'Cannot open this room.')
+    await run('join', async () => {
+      const res = await joinRoomByCode(joinCode)
+      if (!res.ok) setJoinError(res.error ?? 'Cannot open this room.')
+    })
   }
 
   return (
@@ -71,8 +76,9 @@ export function RoomsPage() {
               }}
             />
           </div>
-          <button type="submit" className="btn btn-secondary">
-            Join Room <ArrowRight size={16} />
+          <button type="submit" className="btn btn-secondary" disabled={isBusy('join')}>
+            {isBusy('join') ? <Loader2 size={16} className="spin-icon" /> : <ArrowRight size={16} />}
+            {isBusy('join') ? 'Opening...' : 'Join Room'}
           </button>
           {joinError && (
             <div style={{ width: '100%', fontSize: '0.82rem', color: 'var(--danger-700)', fontWeight: 600 }}>
