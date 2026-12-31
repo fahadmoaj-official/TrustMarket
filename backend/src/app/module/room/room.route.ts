@@ -133,7 +133,10 @@ router.post(
     "/:id/expire",
     auth(Role.USER, Role.ADMIN),
     catchAsync(async (req, res) => {
-        const room = await prisma.dealRoom.findUnique({ where: { id: String(req.params.id) } });
+        const key = String(req.params.id);
+        const room = await prisma.dealRoom.findFirst({
+            where: { OR: [{ id: key }, { code: key.toUpperCase() }] },
+        });
         if (!room) throw new AppError(httpStatus.NOT_FOUND, "Room not found.");
         if (room.status !== DealStatus.DELIVERED) {
             sendResponse(res, {
@@ -305,7 +308,10 @@ router.post(
     auth(Role.USER, Role.ADMIN),
     requireVerified,
     catchAsync(async (req, res) => {
-        const room = await prisma.dealRoom.findUnique({ where: { id: String(req.params.id) } });
+        const key = String(req.params.id);
+        const room = await prisma.dealRoom.findFirst({
+            where: { OR: [{ id: key }, { code: key.toUpperCase() }] },
+        });
         if (!room) throw new AppError(httpStatus.NOT_FOUND, "Room not found.");
         if (room.sellerId === req.user!.userId) {
             throw new AppError(httpStatus.BAD_REQUEST, "Seller cannot enter as Buyer.");
@@ -325,7 +331,7 @@ router.post(
             statusCode: httpStatus.OK,
             success: true,
             message: "Private entry selfie recorded (Admin only).",
-            data: { id: updated.id, buyerId: updated.buyerId },
+            data: { id: updated.id, buyerId: updated.buyerId, hasBuyerSelfie: true },
         });
     }),
 );
@@ -336,7 +342,10 @@ router.patch(
     auth(Role.USER),
     requireVerified,
     catchAsync(async (req, res) => {
-        const room = await prisma.dealRoom.findUnique({ where: { id: String(req.params.id) } });
+        const key = String(req.params.id);
+        const room = await prisma.dealRoom.findFirst({
+            where: { OR: [{ id: key }, { code: key.toUpperCase() }] },
+        });
         if (!room) throw new AppError(httpStatus.NOT_FOUND, "Room not found.");
         if (room.sellerId === req.user!.userId) {
             throw new AppError(httpStatus.FORBIDDEN, "Only the Buyer can lock this deal.");
@@ -360,7 +369,10 @@ router.post(
     auth(Role.USER),
     requireVerified,
     catchAsync(async (req, res) => {
-        const room = await prisma.dealRoom.findUnique({ where: { id: String(req.params.id) } });
+        const key = String(req.params.id);
+        const room = await prisma.dealRoom.findFirst({
+            where: { OR: [{ id: key }, { code: key.toUpperCase() }] },
+        });
         if (!room) throw new AppError(httpStatus.NOT_FOUND, "Room not found.");
         if (room.buyerId !== req.user!.userId) {
             throw new AppError(httpStatus.FORBIDDEN, "Only the Buyer can pay this deal.");
@@ -398,7 +410,10 @@ router.post(
     auth(Role.USER),
     requireVerified,
     catchAsync(async (req, res) => {
-        const room = await prisma.dealRoom.findUnique({ where: { id: String(req.params.id) } });
+        const key = String(req.params.id);
+        const room = await prisma.dealRoom.findFirst({
+            where: { OR: [{ id: key }, { code: key.toUpperCase() }] },
+        });
         if (!room) throw new AppError(httpStatus.NOT_FOUND, "Room not found.");
         if (room.sellerId !== req.user!.userId) {
             throw new AppError(httpStatus.FORBIDDEN, "Only the Seller can submit delivery.");
@@ -441,7 +456,10 @@ router.post(
     auth(Role.USER),
     requireVerified,
     catchAsync(async (req, res) => {
-        const room = await prisma.dealRoom.findUnique({ where: { id: String(req.params.id) } });
+        const key = String(req.params.id);
+        const room = await prisma.dealRoom.findFirst({
+            where: { OR: [{ id: key }, { code: key.toUpperCase() }] },
+        });
         if (!room) throw new AppError(httpStatus.NOT_FOUND, "Room not found.");
         if (room.buyerId !== req.user!.userId) {
             throw new AppError(httpStatus.FORBIDDEN, "Only the Buyer can reveal the item.");
@@ -564,7 +582,10 @@ router.get(
     "/:id/messages",
     auth(Role.USER, Role.ADMIN),
     catchAsync(async (req, res) => {
-        const room = await prisma.dealRoom.findUnique({ where: { id: String(req.params.id) } });
+        const key = String(req.params.id);
+        const room = await prisma.dealRoom.findFirst({
+            where: { OR: [{ id: key }, { code: key.toUpperCase() }] },
+        });
         if (!room) throw new AppError(httpStatus.NOT_FOUND, "Room not found.");
         if (
             req.user!.role !== Role.ADMIN &&
@@ -590,7 +611,10 @@ router.post(
     "/:id/messages",
     auth(Role.USER, Role.ADMIN),
     catchAsync(async (req, res) => {
-        const room = await prisma.dealRoom.findUnique({ where: { id: String(req.params.id) } });
+        const key = String(req.params.id);
+        const room = await prisma.dealRoom.findFirst({
+            where: { OR: [{ id: key }, { code: key.toUpperCase() }] },
+        });
         if (!room) throw new AppError(httpStatus.NOT_FOUND, "Room not found.");
         const senderRole = req.user!.userId === room.sellerId ? SenderRole.SELLER : SenderRole.BUYER;
         const msg = await prisma.chatMessage.create({
@@ -618,7 +642,10 @@ router.delete(
     "/:id",
     auth(Role.ADMIN),
     catchAsync(async (req, res) => {
-        const room = await prisma.dealRoom.findUnique({ where: { id: String(req.params.id) } });
+        const key = String(req.params.id);
+        const room = await prisma.dealRoom.findFirst({
+            where: { OR: [{ id: key }, { code: key.toUpperCase() }] },
+        });
         if (!room) throw new AppError(httpStatus.NOT_FOUND, "Room not found.");
         if (room.status !== DealStatus.PROPOSAL_DRAFT) {
             throw new AppError(

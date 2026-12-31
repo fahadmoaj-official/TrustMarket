@@ -153,7 +153,12 @@ export function DealRoomPage() {
 
   const isSeller = isAuthenticated && user.id === room.sellerId
   const isAdmin = isAuthenticated && user.role === 'admin'
-  const isBuyer = isAuthenticated && user.id === room.buyerId
+  const buyerSelfieDone = Boolean(
+    room.hasBuyerSelfie ||
+      room.buyerSelfie ||
+      (room.buyerId && room.buyerId === user.id),
+  )
+  const isBuyer = isAuthenticated && !isSeller && !isAdmin && (user.id === room.buyerId || buyerSelfieDone)
   const alreadyClaimedByAnotherBuyer =
     isAuthenticated && !isSeller && !isAdmin && Boolean(room.buyerId && room.buyerId !== user.id)
 
@@ -180,7 +185,7 @@ export function DealRoomPage() {
     isAuthenticated &&
     !isSeller &&
     !isAdmin &&
-    !(room.hasBuyerSelfie || room.buyerSelfie) &&
+    !buyerSelfieDone &&
     room.status === 'proposal_draft'
 
   // REQUIREMENT 1: Buyer MUST capture private selfie BEFORE seeing ANY deal details!

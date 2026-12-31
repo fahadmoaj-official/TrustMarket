@@ -414,6 +414,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       byCode.set(r.id, {
         ...existing,
         ...r,
+        buyerId: r.buyerId ?? existing?.buyerId ?? null,
+        buyerName: r.buyerName ?? existing?.buyerName ?? null,
+        buyerVerified: Boolean(r.buyerVerified || existing?.buyerVerified),
+        hasSellerSelfie: Boolean(r.hasSellerSelfie || existing?.hasSellerSelfie),
+        hasBuyerSelfie: Boolean(r.hasBuyerSelfie || existing?.hasBuyerSelfie),
+        sellerSelfie: r.sellerSelfie ?? existing?.sellerSelfie,
+        buyerSelfie: r.buyerSelfie ?? existing?.buyerSelfie,
         proposalFields: r.proposalFields.length ? r.proposalFields : existing?.proposalFields ?? [],
         checklist: r.checklist.length ? r.checklist : existing?.checklist ?? [],
         messages: r.messages.length ? r.messages : existing?.messages ?? [],
@@ -914,7 +921,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     async (roomId: string, selfieDataUrl: string) => {
       const dbId = resolveRoomKey(roomId)
       // Optimistically unlock the room UI immediately so the Buyer is NEVER blocked
-      // while the image uploads in the background!
+      // while the selfie uploads in the background!
       setState((prev) => ({
         ...prev,
         rooms: prev.rooms.map((r) =>
@@ -929,12 +936,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
             : r,
         ),
       }))
+      window.scrollTo({ top: 0, behavior: 'smooth' })
       const res = await api.rooms.entrySelfie(dbId, selfieDataUrl)
       if (!res.ok) {
         sonnerToast.error(res.message || 'Could not save entry selfie.')
         return
       }
-      sonnerToast.success('Entry selfie saved (Admin only).')
+      sonnerToast.success('Private entry selfie saved (Admin only).')
       void reloadRoom(roomId)
     },
     [resolveRoomKey, reloadRoom],
