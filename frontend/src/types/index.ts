@@ -78,6 +78,8 @@ export interface ChatMessage {
   senderName: string
   senderRole: 'buyer' | 'seller' | 'system'
   text: string
+  attachmentName?: string
+  attachmentPreview?: string
   timestamp: string
 }
 
@@ -87,6 +89,8 @@ export interface EvidenceItem {
   submittedByName: string
   label: string
   fileName: string
+  fileSize?: string
+  previewUrl?: string
   type: 'screenshot' | 'document' | 'video' | 'receipt'
   note: string
   timestamp: string
@@ -119,6 +123,17 @@ export interface DealRoom {
   checklist: ChecklistItem[]
   deliveryNote?: string
   deliveryProofFile?: string
+  deliveryProofPreview?: string
+  deliveryRevealedAt?: number // epoch ms when Buyer clicked Reveal -> starts 6h countdown
+  inspectionWindowHours?: number // default 6 hours
+  sellerSelfie?: string // private deal-time photo (Admin & PDF only)
+  buyerSelfie?: string // private deal-time photo (Admin & PDF only)
+  sellerSelfieAt?: string
+  buyerSelfieAt?: string
+  paymentMethod?: 'bKash' | 'SSLCommerz'
+  paymentRef?: string
+  typingUser?: string | null
+  typingAt?: number
   messages: ChatMessage[]
   buyerEvidence: EvidenceItem[]
   sellerEvidence: EvidenceItem[]
@@ -167,8 +182,13 @@ export interface VerificationSubmission {
   nidBackPreview?: string
   selfieCaptured: boolean
   selfiePreview?: string
+  faceLeftPreview?: string
+  faceRightPreview?: string
   livenessChecks: string[]
   matchScore: number
+  govApiStatus?: 'checking' | 'matched' | 'mismatch'
+  govApiRef?: string
+  govApiCheckedAt?: string
   status: 'pending' | 'approved' | 'rejected'
   submittedAt: string
   slaHours: string

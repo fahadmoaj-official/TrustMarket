@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import type { Lang } from '../data/i18n'
 import {
   DEMO_ACCOUNTS,
   INITIAL_USER,
@@ -10,7 +11,6 @@ import {
   generateRoomCode,
 } from '../data/seed'
 import type {
-  AuditLog,
   DealRoom,
   DisputeRecord,
   DisputeResolution,
@@ -27,7 +27,8 @@ import {
   type SubmitIdentityPayload,
 } from './useApp'
 
-const STORAGE_KEY = 'trustmarket_tx_layer_v1'
+const STORAGE_KEY = 'trustmarket_tx_layer_v3'
+const CHANNEL_NAME = 'trustmarket_live_sync_v3'
 
 function defaultState(): AppState {
   return {
@@ -35,10 +36,11 @@ function defaultState(): AppState {
     user: INITIAL_USER,
     accounts: DEMO_ACCOUNTS,
     rooms: SEED_ROOMS,
-    activeRoomId: 'TM-TKT-204',
+    activeRoomId: 'TM-TKT-309',
     disputes: SEED_DISPUTES,
     verifications: SEED_VERIFICATIONS,
     auditLogs: SEED_AUDIT_LOGS,
+    lang: 'en',
   }
 }
 
@@ -82,18 +84,90 @@ function computeReliabilityScore(u: UserProfile): number {
   return Math.max(40, Math.min(100, Math.round(raw)))
 }
 
+function isRoomLockedPrivate(room: DealRoom): boolean {
+  return room.status !== 'proposal_draft'
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppState>(loadState)
   const [route, setRoute] = useState<NavRoute>('home')
   const [toast, setToast] = useState<string | null>(null)
+  const channelRef = useRef<BroadcastChannel | null>(null)
+  const applyingRemoteRef = useRef(false)
 
+  // Apply Bangla font attribute on <html>
+  useEffect(() => {
+    document.documentElement.setAttribute('data-lang', state.lang)
+  }, [state.lang])
+
+  // Real-time cross-tab sync so Seller & Buyer see changes instantly!
+  useEffect(() => {
+    if (typeof BroadcastChannel !== 'undefined') {
+      const ch = new BroadcastChannel(CHANNEL_NAME)
+      channelRef.current = ch
+      ch.onmessage = (event) => {
+        const incoming = event.data as Partial<AppState> | undefined
+        if (!incoming?.rooms) return
+        applyingRemoteRef.current = true
+        setState((prev) => ({
+          ...prev,
+          rooms: incoming.rooms ?? prev.rooms,
+          disputes: incoming.disputes ?? prev.disputes,
+          verifications: incoming.verifications ?? prev.verifications,
+          accounts: incoming.accounts ?? prev.accounts,
+          auditLogs: incoming.auditLogs ?? prev.auditLogs,
+        }))
+      }
+      return () => {
+        ch.close()
+        channelRef.current = null
+      }
+    }
+    return undefined
+  }, [])
+
+  // Persist & broadcast shared marketplace records (keeps each tab's own login intact!)
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
     } catch {
-      // ignore quota errors
+      // ignore quota limits
     }
+    if (applyingRemoteRef.current) {
+      applyingRemoteRef.current = false
+      return
+    }
+    channelRef.current?.postMessage({
+      rooms: state.rooms,
+      disputes: state.disputes,
+      verifications: state.verifications,
+      accounts: state.accounts,
+      auditLogs: state.auditLogs,
+    })
   }, [state])
+
+  // Cross-tab fallback listener for storage event
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== STORAGE_KEY || !e.newValue) return
+      try {
+        const parsed = JSON.parse(e.newValue) as AppState
+        applyingRemoteRef.current = true
+        setState((prev) => ({
+          ...prev,
+          rooms: parsed.rooms,
+          disputes: parsed.disputes,
+          verifications: parsed.verifications,
+          accounts: parsed.accounts,
+          auditLogs: parsed.auditLogs,
+        }))
+      } catch {
+        // ignore parse errors
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
 
   const showToast = useCallback((msg: string) => {
     setToast(msg)
@@ -101,82 +175,105 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!toast) return
-    const timer = window.setTimeout(() => setToast(null), 3600)
+    const timer = window.setTimeout(() => setToast(null), 3800)
     return () => window.clearTimeout(timer)
   }, [toast])
+
+  const setLang = useCallback((lang: Lang) => {
+    setState((prev) => ({ ...prev, lang }))
+  }, [])
 
   const navigate = useCallback((next: NavRoute) => {
     setRoute(next)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [])
 
-  const openRoom = useCallback((roomId: string) => {
-    setState((prev) => ({ ...prev, activeRoomId: roomId }))
-    setRoute('room')
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }, [])
+  const canAccessRoom = useCallback(
+    (room: DealRoom) => {
+      if (!isRoomLockedPrivate(room)) return true
+      if (!state.isAuthenticated) return false
+      if (state.user.role === 'admin') return true
+      return state.user.id === room.sellerId || state.user.id === room.buyerId
+    },
+    [state.isAuthenticated, state.user.id, state.user.role],
+  )
+
+  const openRoom = useCallback(
+    (roomId: string) => {
+      const room = state.rooms.find((r) => r.id === roomId)
+      if (!room) return { ok: false, error: 'Room not found.' }
+      if (!canAccessRoom(room)) {
+        const msg = 'This room is private & locked. Only the Buyer and Seller can enter.'
+        showToast(msg)
+        return { ok: false, error: msg }
+      }
+      setState((prev) => ({
+        ...prev,
+        activeRoomId: roomId,
+        rooms: prev.rooms.map((r) => {
+          if (r.id !== roomId) return r
+          if (
+            r.status === 'proposal_draft' &&
+            !r.buyerId &&
+            prev.isAuthenticated &&
+            prev.user.id !== r.sellerId &&
+            prev.user.role !== 'admin'
+          ) {
+            return {
+              ...r,
+              buyerId: prev.user.id,
+              buyerName: prev.user.name,
+              buyerVerified: prev.user.verificationStatus === 'verified',
+              updatedAt: nowLabel(),
+              messages: [
+                ...r.messages,
+                {
+                  id: `msg-${Date.now()}`,
+                  senderId: 'SYSTEM',
+                  senderName: 'TrustMarket',
+                  senderRole: 'system',
+                  text: `${prev.user.name} joined as the Buyer.`,
+                  timestamp: nowTime(),
+                },
+              ],
+            }
+          }
+          return r
+        }),
+      }))
+      setRoute('room')
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      return { ok: true }
+    },
+    [state.rooms, canAccessRoom, showToast],
+  )
 
   const joinRoomByCode = useCallback(
     (code: string) => {
       const normalized = code.trim().toUpperCase()
       const room = state.rooms.find((r) => r.id.toUpperCase() === normalized)
       if (!room) {
-        return {
-          ok: false,
-          error: `Room "${normalized}" not found. Try TM-TKT-204 or TM-SUB-881.`,
-        }
+        return { ok: false, error: `Room "${normalized}" not found. Try TM-TKT-309.` }
       }
-      setState((prev) => ({
-        ...prev,
-        activeRoomId: room.id,
-        rooms: prev.rooms.map((r) => {
-          if (r.id !== room.id) return r
-          if (r.buyerId || !prev.isAuthenticated || prev.user.id === r.sellerId) return r
-          return {
-            ...r,
-            buyerId: prev.user.id,
-            buyerName: prev.user.name,
-            buyerVerified: prev.user.verificationStatus === 'verified',
-            updatedAt: nowLabel(),
-          }
-        }),
-      }))
-      setRoute('room')
-      showToast(`Joined Deal Room ${room.id}`)
-      return { ok: true }
+      return openRoom(room.id)
     },
-    [state.rooms, showToast],
+    [state.rooms, openRoom],
   )
 
   const login = useCallback(
     (email: string, password: string) => {
-      const match = state.accounts.find(
-        (a) => a.email.toLowerCase() === email.trim().toLowerCase(),
-      )
+      const match = state.accounts.find((a) => a.email.toLowerCase() === email.trim().toLowerCase())
       if (!match) return { ok: false, error: 'Account not found. Click a quick demo login below.' }
-      if ((match.password ?? '') !== password.trim()) {
-        return { ok: false, error: 'Incorrect password.' }
-      }
-      if (match.accountState === 'suspended') {
-        return { ok: false, error: 'This account is suspended by platform admin.' }
-      }
+      if ((match.password ?? '') !== password.trim()) return { ok: false, error: 'Wrong password.' }
+      if (match.accountState === 'suspended') return { ok: false, error: 'This account is suspended.' }
       const activeUser: UserProfile = { ...match, onlineNow: true, lastActive: 'Online now' }
-      const log: AuditLog = {
-        id: `LOG-${Math.floor(1000 + Math.random() * 8999)}`,
-        actor: match.name,
-        action: `Signed in (${match.role.toUpperCase()})`,
-        target: match.id,
-        category: 'auth',
-        timestamp: nowLabel(),
-      }
       setState((prev) => ({
         ...prev,
         isAuthenticated: true,
         user: activeUser,
         accounts: prev.accounts.map((a) => (a.id === match.id ? activeUser : a)),
-        auditLogs: [log, ...prev.auditLogs],
       }))
-      showToast(`Welcome, ${match.name}!`)
+      showToast(`Signed in as ${match.name}!`)
       setRoute('dashboard')
       return { ok: true }
     },
@@ -187,7 +284,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (payload: { name: string; email: string; phone: string; city: string; password: string }) => {
       const email = payload.email.trim().toLowerCase()
       if (state.accounts.some((a) => a.email.toLowerCase() === email)) {
-        return { ok: false, error: 'Email already registered.' }
+        return { ok: false, error: 'This email is already registered.' }
       }
       const id = `USR-${Math.floor(1000 + Math.random() * 8999)}`
       const created: UserProfile = {
@@ -223,7 +320,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         user: created,
         accounts: [created, ...prev.accounts],
       }))
-      showToast('Unified account created — buy & sell safely once verified!')
+      showToast('Account created!')
       setRoute('dashboard')
       return { ok: true }
     },
@@ -241,16 +338,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ),
     }))
     setRoute('home')
-    showToast('Signed out safely.')
+    showToast('Signed out.')
   }, [state.user.id, showToast])
 
+  // Note: Behind-the-scenes Gov API verification runs silently (visible ONLY in Admin Dashboard!)
   const submitIdentityVerification = useCallback(
     (payload: SubmitIdentityPayload) => {
       const id = `VER-${Math.floor(300 + Math.random() * 699)}`
       const masked =
-        payload.nidNumber.length >= 4
-          ? `•••• •••• •••• ${payload.nidNumber.slice(-4)}`
-          : '•••• ••••'
+        payload.nidNumber.length >= 4 ? `•••• •••• •••• ${payload.nidNumber.slice(-4)}` : '•••• ••••'
       const submission: VerificationSubmission = {
         id,
         userId: state.user.id,
@@ -265,8 +361,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         nidBackPreview: payload.nidBackPreview,
         selfieCaptured: true,
         selfiePreview: payload.selfiePreview,
+        faceLeftPreview: payload.faceLeftPreview,
+        faceRightPreview: payload.faceRightPreview,
         livenessChecks: payload.livenessChecks,
         matchScore: Number((96.8 + Math.random() * 2.8).toFixed(1)),
+        govApiStatus: 'checking',
+        govApiRef: `BD-NID-${Math.floor(100000 + Math.random() * 899999)}`,
         status: 'pending',
         submittedAt: nowLabel(),
         slaHours: '24–48h SLA',
@@ -288,11 +388,41 @@ export function AppProvider({ children }: { children: ReactNode }) {
           verifications: [submission, ...prev.verifications],
         }
       })
-      showToast('Identity verification submitted (24–48h review).')
+
+      // Auto-complete simulated BD Gov NID API check silently for Admin view
+      window.setTimeout(() => {
+        setState((prev) => ({
+          ...prev,
+          verifications: prev.verifications.map((v) =>
+            v.id === id
+              ? { ...v, govApiStatus: 'matched', govApiCheckedAt: nowLabel() }
+              : v,
+          ),
+        }))
+      }, 2200)
+
+      showToast('Submitted! Your profile is under review (24–48 hours).')
       return id
     },
     [state.user.id, showToast],
   )
+
+  const runGovApiCheck = useCallback((verificationId: string) => {
+    setState((prev) => ({
+      ...prev,
+      verifications: prev.verifications.map((v) =>
+        v.id === verificationId
+          ? {
+              ...v,
+              govApiStatus: 'matched',
+              govApiRef: v.govApiRef ?? `BD-NID-${Math.floor(100000 + Math.random() * 899999)}`,
+              govApiCheckedAt: nowLabel(),
+            }
+          : v,
+      ),
+    }))
+    showToast('BD Gov NID check returned: MATCHED ✓')
+  }, [showToast])
 
   const approveVerification = useCallback(
     (id: string) => {
@@ -302,38 +432,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const patch = (u: UserProfile): UserProfile => {
           if (u.id !== target.userId) return u
           const next = { ...u, verificationStatus: 'verified' as const, verifiedAt: nowLabel() }
-          return {
-            ...next,
-            reliability: { ...next.reliability, score: computeReliabilityScore(next) },
-          }
+          return { ...next, reliability: { ...next.reliability, score: computeReliabilityScore(next) } }
         }
         return {
           ...prev,
           user: patch(prev.user),
           accounts: prev.accounts.map(patch),
           verifications: prev.verifications.map((v) =>
-            v.id === id ? { ...v, status: 'approved', slaHours: 'Approved just now' } : v,
+            v.id === id ? { ...v, status: 'approved', slaHours: 'Approved' } : v,
           ),
         }
       })
-      showToast('User verified! TrustMark badge activated.')
+      showToast('Verified badge approved!')
     },
     [showToast],
   )
 
   const rejectVerification = useCallback(
     (id: string, note: string) => {
-      setState((prev) => {
-        const target = prev.verifications.find((v) => v.id === id)
-        if (!target) return prev
-        return {
-          ...prev,
-          verifications: prev.verifications.map((v) =>
-            v.id === id ? { ...v, status: 'rejected', adminNote: note } : v,
-          ),
-        }
-      })
-      showToast('Verification rejected.')
+      setState((prev) => ({
+        ...prev,
+        verifications: prev.verifications.map((v) =>
+          v.id === id ? { ...v, status: 'rejected', adminNote: note } : v,
+        ),
+      }))
+      showToast('Request rejected.')
     },
     [showToast],
   )
@@ -344,11 +467,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ...prev,
         accounts: prev.accounts.map((a) =>
           a.id === userId && a.role !== 'admin'
-            ? {
-                ...a,
-                accountState: a.accountState === 'suspended' ? 'active' : 'suspended',
-                onlineNow: false,
-              }
+            ? { ...a, accountState: a.accountState === 'suspended' ? 'active' : 'suspended', onlineNow: false }
             : a,
         ),
       }))
@@ -358,9 +477,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   )
 
   const createDealRoom = useCallback(
-    (payload: CreateRoomPayload) => {
+    (payload: CreateRoomPayload, openAfter = true) => {
       if (!state.isAuthenticated) {
-        showToast('Please sign in to create a Deal Room.')
+        showToast('Please log in first to create a room.')
         setRoute('login')
         return null
       }
@@ -371,27 +490,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
         title: payload.title,
         price: payload.price,
         deliveryWindow: payload.deliveryWindow,
-        providerName: 'Authorized Payment Gateway (Escrow Partner)',
+        providerName: 'TrustPay Escrow',
         status: 'proposal_draft',
         sellerId: state.user.id,
         sellerName: state.user.name,
         sellerVerified: state.user.verificationStatus === 'verified',
+        sellerSelfie: payload.sellerSelfie,
+        sellerSelfieAt: payload.sellerSelfie ? nowLabel() : undefined,
+        inspectionWindowHours: 6,
         buyerId: null,
         buyerName: null,
         buyerVerified: false,
         proposalFields: payload.proposalFields,
-        checklist: payload.checklistLabels.map((label, i) => ({
-          id: `chk-${i}`,
-          label,
-          checked: false,
-        })),
+        checklist: payload.checklistLabels.map((label, i) => ({ id: `chk-${i}`, label, checked: false })),
         messages: [
           {
             id: `msg-${Date.now()}`,
             senderId: 'SYSTEM',
             senderName: 'TrustMarket',
             senderRole: 'system',
-            text: `Deal Room ${id} created. Share this ID with your buyer to review & lock the proposal.`,
+            text: `Room ${id} created by Seller (${state.user.name}). Share this ID with your Buyer.`,
             timestamp: nowTime(),
           },
         ],
@@ -400,29 +518,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
         createdAt: nowLabel(),
         updatedAt: nowLabel(),
       }
-      const log: AuditLog = {
-        id: `LOG-${Math.floor(1000 + Math.random() * 8999)}`,
-        actor: state.user.name,
-        action: `Created Deal Room ${id} (${payload.category})`,
-        target: id,
-        category: 'room',
-        timestamp: nowLabel(),
-      }
       setState((prev) => ({
         ...prev,
         rooms: [room, ...prev.rooms],
         activeRoomId: id,
-        auditLogs: [log, ...prev.auditLogs],
+        auditLogs: [
+          {
+            id: `LOG-${Math.floor(1000 + Math.random() * 8999)}`,
+            actor: state.user.name,
+            action: `Created deal room ${id} (private seller selfie captured)`,
+            target: id,
+            category: 'room',
+            timestamp: nowLabel(),
+          },
+          ...prev.auditLogs,
+        ],
       }))
-      setRoute('room')
-      showToast(`Room ${id} ready! Share the ID with the buyer.`)
+      if (openAfter) setRoute('room')
+      showToast(`Room ${id} created! Share it with the buyer.`)
       return room
     },
     [state.isAuthenticated, state.user, showToast],
   )
 
   const acceptAndLockProposal = useCallback(
-    (roomId: string) => {
+    (roomId: string, buyerSelfie?: string) => {
+      const target = state.rooms.find((r) => r.id === roomId)
+      if (!target) return
+      if (!state.isAuthenticated || state.user.id === target.sellerId) {
+        showToast('Only the Buyer can lock this deal.')
+        return
+      }
       setState((prev) => ({
         ...prev,
         rooms: prev.rooms.map((r) =>
@@ -433,6 +559,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
                 buyerId: r.buyerId ?? prev.user.id,
                 buyerName: r.buyerName ?? prev.user.name,
                 buyerVerified: prev.user.verificationStatus === 'verified',
+                buyerSelfie: buyerSelfie ?? r.buyerSelfie,
+                buyerSelfieAt: buyerSelfie ? nowLabel() : r.buyerSelfieAt,
                 updatedAt: nowLabel(),
                 messages: [
                   ...r.messages,
@@ -441,7 +569,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
                     senderId: 'SYSTEM',
                     senderName: 'TrustMarket',
                     senderRole: 'system',
-                    text: 'Proposal accepted & permanently locked. Ready for protected payment.',
+                    text: 'Deal locked! Private selfie recorded for security (Admin only). Nobody else can enter this room.',
                     timestamp: nowTime(),
                   },
                 ],
@@ -449,56 +577,55 @@ export function AppProvider({ children }: { children: ReactNode }) {
             : r,
         ),
       }))
-      showToast('Proposal locked! Proceed to protected escrow payment.')
+      showToast('Deal locked! Room is now private.')
     },
-    [showToast],
+    [state.rooms, state.isAuthenticated, state.user.id, showToast],
   )
 
   const fundEscrow = useCallback(
-    (roomId: string) => {
-      setState((prev) => {
-        const room = prev.rooms.find((r) => r.id === roomId)
-        if (!room) return prev
-        const log: AuditLog = {
-          id: `LOG-${Math.floor(1000 + Math.random() * 8999)}`,
-          actor: prev.user.name,
-          action: `Protected ${formatBDT(room.price)} via Authorized Payment Provider`,
-          target: roomId,
-          category: 'escrow',
-          timestamp: nowLabel(),
-        }
-        return {
-          ...prev,
-          rooms: prev.rooms.map((r) =>
-            r.id === roomId
-              ? {
-                  ...r,
-                  status: 'escrow_funded',
-                  updatedAt: nowLabel(),
-                  messages: [
-                    ...r.messages,
-                    {
-                      id: `msg-${Date.now()}`,
-                      senderId: 'SYSTEM',
-                      senderName: 'TrustMarket',
-                      senderRole: 'system',
-                      text: `Payment Done! ${formatBDT(r.price)} secured via Authorized Payment Provider. Seller can now deliver.`,
-                      timestamp: nowTime(),
-                    },
-                  ],
-                }
-              : r,
-          ),
-          auditLogs: [log, ...prev.auditLogs],
-        }
-      })
-      showToast('Escrow funded safely via authorized payment provider!')
+    (roomId: string, method: 'bKash' | 'SSLCommerz', paymentRef: string) => {
+      const target = state.rooms.find((r) => r.id === roomId)
+      if (!target || state.user.id !== target.buyerId) {
+        showToast('Only the Buyer can make this payment.')
+        return
+      }
+      setState((prev) => ({
+        ...prev,
+        rooms: prev.rooms.map((r) =>
+          r.id === roomId
+            ? {
+                ...r,
+                status: 'escrow_funded',
+                paymentMethod: method,
+                paymentRef,
+                updatedAt: nowLabel(),
+                messages: [
+                  ...r.messages,
+                  {
+                    id: `msg-${Date.now()}`,
+                    senderId: 'SYSTEM',
+                    senderName: 'TrustPay',
+                    senderRole: 'system',
+                    text: `Money received by TrustPay! ${formatBDT(r.price)} via ${method} (${paymentRef}). Seller: send the item now.`,
+                    timestamp: nowTime(),
+                  },
+                ],
+              }
+            : r,
+        ),
+      }))
+      showToast(`TrustPay received ${formatBDT(target.price)} via ${method}!`)
     },
-    [showToast],
+    [state.rooms, state.user.id, showToast],
   )
 
   const submitDeliveryProof = useCallback(
-    (roomId: string, note: string, fileName: string) => {
+    (roomId: string, note: string, fileName: string, previewUrl?: string) => {
+      const target = state.rooms.find((r) => r.id === roomId)
+      if (!target || state.user.id !== target.sellerId) {
+        showToast('Only the Seller can send delivery proof.')
+        return
+      }
       setState((prev) => ({
         ...prev,
         rooms: prev.rooms.map((r) => {
@@ -509,6 +636,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             submittedByName: r.sellerName,
             label: 'Seller Delivery Proof',
             fileName: fileName || 'delivery-proof.png',
+            previewUrl,
             type: 'screenshot',
             note,
             timestamp: nowLabel(),
@@ -518,6 +646,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
             status: 'delivered',
             deliveryNote: note,
             deliveryProofFile: fileName || 'delivery-proof.png',
+            deliveryProofPreview: previewUrl,
+            deliveryRevealedAt: undefined,
+            inspectionWindowHours: r.inspectionWindowHours ?? 6,
             sellerEvidence: [...r.sellerEvidence, proof],
             updatedAt: nowLabel(),
             messages: [
@@ -527,36 +658,81 @@ export function AppProvider({ children }: { children: ReactNode }) {
                 senderId: 'SYSTEM',
                 senderName: 'TrustMarket',
                 senderRole: 'system',
-                text: 'Seller submitted delivery & proof. Buyer: please verify each checklist item.',
+                text: 'Item sent (blurred for security). Buyer: click Reveal to start your 6-hour check timer.',
                 timestamp: nowTime(),
               },
             ],
           }
         }),
       }))
-      showToast('Delivery proof shared! Waiting for buyer checklist confirmation.')
+      showToast('Item sent! Blurred until Buyer clicks Reveal.')
     },
-    [showToast],
+    [state.rooms, state.user.id, showToast],
   )
 
-  const toggleChecklistItem = useCallback((roomId: string, itemId: string) => {
+  const revealDelivery = useCallback((roomId: string) => {
+    const target = state.rooms.find((r) => r.id === roomId)
+    if (!target || state.user.id !== target.buyerId) {
+      showToast('Only the Buyer can reveal the item.')
+      return
+    }
     setState((prev) => ({
       ...prev,
       rooms: prev.rooms.map((r) =>
-        r.id === roomId
+        r.id === roomId && !r.deliveryRevealedAt
           ? {
               ...r,
-              checklist: r.checklist.map((c) =>
-                c.id === itemId ? { ...c, checked: !c.checked } : c,
-              ),
+              deliveryRevealedAt: Date.now(),
+              messages: [
+                ...r.messages,
+                {
+                  id: `msg-${Date.now()}`,
+                  senderId: 'SYSTEM',
+                  senderName: 'TrustPay',
+                  senderRole: 'system',
+                  text: 'Buyer revealed the item. The 6-hour inspection timer has started.',
+                  timestamp: nowTime(),
+                },
+              ],
             }
           : r,
       ),
     }))
-  }, [])
+    showToast('Revealed! Your 6-hour check timer has started.')
+  }, [state.rooms, state.user.id, showToast])
+
+  const fastForwardInspectionExpiry = useCallback((roomId: string) => {
+    setState((prev) => ({
+      ...prev,
+      rooms: prev.rooms.map((r) =>
+        r.id === roomId
+          ? { ...r, deliveryRevealedAt: Date.now() - 6 * 60 * 60 * 1000 - 5000 }
+          : r,
+      ),
+    }))
+    showToast('Demo: Fast-forwarded past 6 hours.')
+  }, [showToast])
+
+  const toggleChecklistItem = useCallback(
+    (roomId: string, itemId: string) => {
+      const target = state.rooms.find((r) => r.id === roomId)
+      if (!target || state.user.id !== target.buyerId) return
+      setState((prev) => ({
+        ...prev,
+        rooms: prev.rooms.map((r) =>
+          r.id === roomId
+            ? { ...r, checklist: r.checklist.map((c) => (c.id === itemId ? { ...c, checked: !c.checked } : c)) }
+            : r,
+        ),
+      }))
+    },
+    [state.rooms, state.user.id],
+  )
 
   const confirmAndRelease = useCallback(
     (roomId: string, rating: number, comment: string) => {
+      const target = state.rooms.find((r) => r.id === roomId)
+      if (!target || state.user.id !== target.buyerId) return
       setState((prev) => {
         const room = prev.rooms.find((r) => r.id === roomId)
         if (!room) return prev
@@ -565,27 +741,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
           fromName: room.buyerName ?? prev.user.name,
           fromVerified: true,
           rating,
-          comment: comment || 'Verified delivery matched the locked proposal.',
+          comment: comment || 'Everything matched the deal.',
           category: room.category,
           date: 'Today',
         }
-        const updateAccountStats = (acc: UserProfile): UserProfile => {
+        const updateStats = (acc: UserProfile): UserProfile => {
           if (acc.id === room.sellerId) {
-            const totalReviews = acc.reliability.verifiedReviewsCount + 1
-            const newAvg = Number(
-              (
-                (acc.reliability.avgRating * acc.reliability.verifiedReviewsCount + rating) /
-                totalReviews
-              ).toFixed(1),
+            const count = acc.reliability.verifiedReviewsCount + 1
+            const avg = Number(
+              ((acc.reliability.avgRating * acc.reliability.verifiedReviewsCount + rating) / count).toFixed(1),
             )
             const next: UserProfile = {
               ...acc,
-              reliability: {
-                ...acc.reliability,
-                successfulSales: acc.reliability.successfulSales + 1,
-                verifiedReviewsCount: totalReviews,
-                avgRating: newAvg,
-              },
+              reliability: { ...acc.reliability, successfulSales: acc.reliability.successfulSales + 1, verifiedReviewsCount: count, avgRating: avg },
               reviews: [newReview, ...acc.reviews],
             }
             return { ...next, reliability: { ...next.reliability, score: computeReliabilityScore(next) } }
@@ -593,22 +761,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (acc.id === room.buyerId) {
             const next: UserProfile = {
               ...acc,
-              reliability: {
-                ...acc.reliability,
-                successfulPurchases: acc.reliability.successfulPurchases + 1,
-              },
+              reliability: { ...acc.reliability, successfulPurchases: acc.reliability.successfulPurchases + 1 },
             }
             return { ...next, reliability: { ...next.reliability, score: computeReliabilityScore(next) } }
           }
           return acc
-        }
-        const log: AuditLog = {
-          id: `LOG-${Math.floor(1000 + Math.random() * 8999)}`,
-          actor: prev.user.name,
-          action: `Verified deal & released ${formatBDT(room.price)} to ${room.sellerName} (${rating}★)`,
-          target: roomId,
-          category: 'escrow',
-          timestamp: nowLabel(),
         }
         return {
           ...prev,
@@ -625,48 +782,73 @@ export function AppProvider({ children }: { children: ReactNode }) {
                     {
                       id: `msg-${Date.now()}`,
                       senderId: 'SYSTEM',
-                      senderName: 'TrustMarket',
+                      senderName: 'TrustPay',
                       senderRole: 'system',
-                      text: `Buyer confirmed all items (${rating}★). ${formatBDT(r.price)} released to Seller! Reliability scores updated.`,
+                      text: `Buyer confirmed (${rating}★)! TrustPay sent ${formatBDT(r.price)} to Seller. Deal stays saved permanently.`,
                       timestamp: nowTime(),
                     },
                   ],
                 }
               : r,
           ),
-          accounts: prev.accounts.map(updateAccountStats),
-          user: updateAccountStats(prev.user),
-          auditLogs: [log, ...prev.auditLogs],
+          accounts: prev.accounts.map(updateStats),
+          user: updateStats(prev.user),
         }
       })
-      showToast('Deal completed! Payment released & Reliability Score updated.')
+      showToast('Done! Seller paid & deal saved permanently.')
     },
-    [showToast],
+    [state.rooms, state.user.id, showToast],
   )
 
-  const sendRoomMessage = useCallback((roomId: string, text: string) => {
-    const clean = text.trim()
-    if (!clean) return
+  const updateLateReview = useCallback((roomId: string, rating: number, comment: string) => {
     setState((prev) => ({
       ...prev,
-      rooms: prev.rooms.map((r) => {
-        if (r.id !== roomId) return r
-        const senderRole = prev.user.id === r.sellerId ? 'seller' : 'buyer'
-        return {
-          ...r,
-          messages: [
-            ...r.messages,
-            {
-              id: `msg-${Date.now()}`,
-              senderId: prev.user.id,
-              senderName: prev.isAuthenticated ? prev.user.name : 'Guest',
-              senderRole,
-              text: clean,
-              timestamp: nowTime(),
-            },
-          ],
-        }
-      }),
+      rooms: prev.rooms.map((r) =>
+        r.id === roomId ? { ...r, buyerRating: rating, buyerReviewComment: comment, updatedAt: nowLabel() } : r,
+      ),
+    }))
+    showToast('Review updated!')
+  }, [showToast])
+
+  const sendRoomMessage = useCallback(
+    (roomId: string, text: string, attachment?: { name: string; preview?: string }) => {
+      if (!text.trim() && !attachment) return
+      setState((prev) => ({
+        ...prev,
+        rooms: prev.rooms.map((r) => {
+          if (r.id !== roomId) return r
+          const senderRole = prev.user.id === r.sellerId ? 'seller' : 'buyer'
+          return {
+            ...r,
+            typingUser: null,
+            messages: [
+              ...r.messages,
+              {
+                id: `msg-${Date.now()}`,
+                senderId: prev.user.id,
+                senderName: prev.isAuthenticated ? prev.user.name : 'Guest',
+                senderRole,
+                text: text.trim() || `Sent file: ${attachment?.name ?? ''}`,
+                attachmentName: attachment?.name,
+                attachmentPreview: attachment?.preview,
+                timestamp: nowTime(),
+              },
+            ],
+          }
+        }),
+      }))
+    },
+    [],
+  )
+
+  const signalTyping = useCallback((roomId: string) => {
+    setState((prev) => ({
+      ...prev,
+      rooms: prev.rooms.map((r) =>
+        r.id === roomId
+          ? { ...r, typingUser: prev.user.name, typingAt: Date.now() }
+          : r,
+      ),
     }))
   }, [])
 
@@ -680,13 +862,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const room = state.rooms.find((r) => r.id === payload.roomId)
       if (!room) return
       const id = `DSP-${Math.floor(910 + Math.random() * 89)}`
-      const formattedEvidence: EvidenceItem[] = payload.evidence.map((e, i) => ({
+      const formatted: EvidenceItem[] = payload.evidence.map((e, i) => ({
         ...e,
         id: `EV-${Date.now()}-${i}`,
         timestamp: nowLabel(),
       }))
-      const buyerEv = formattedEvidence.filter((e) => e.submittedByRole === 'buyer')
-      const sellerEv = formattedEvidence.filter((e) => e.submittedByRole === 'seller')
+      const buyerEv = formatted.filter((e) => e.submittedByRole === 'buyer')
+      const sellerEv = formatted.filter((e) => e.submittedByRole === 'seller')
       const record: DisputeRecord = {
         id,
         roomId: room.id,
@@ -718,9 +900,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
                   {
                     id: `msg-${Date.now()}`,
                     senderId: 'SYSTEM',
-                    senderName: 'TrustMarket',
+                    senderName: 'TrustPay',
                     senderRole: 'system',
-                    text: `Evidence-based dispute ${id} opened. Escrow funds are frozen pending admin review.`,
+                    text: `Problem reported (${id}). Admin will review both sides' proof.`,
                     timestamp: nowTime(),
                   },
                 ],
@@ -728,47 +910,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
             : r,
         ),
       }))
-      showToast(`Dispute ${id} filed! Both parties can submit evidence.`)
+      showToast(`Problem reported (${id}). Admin notified.`)
     },
     [state.rooms, state.user.name, showToast],
   )
 
   const addDisputeEvidence = useCallback(
     (disputeId: string, evidence: Omit<EvidenceItem, 'id' | 'timestamp'>) => {
-      const full: EvidenceItem = {
-        ...evidence,
-        id: `EV-${Date.now()}`,
-        timestamp: nowLabel(),
-      }
+      const full: EvidenceItem = { ...evidence, id: `EV-${Date.now()}`, timestamp: nowLabel() }
       setState((prev) => ({
         ...prev,
         disputes: prev.disputes.map((d) =>
           d.id === disputeId
             ? {
                 ...d,
-                buyerEvidence:
-                  full.submittedByRole === 'buyer'
-                    ? [...d.buyerEvidence, full]
-                    : d.buyerEvidence,
-                sellerEvidence:
-                  full.submittedByRole === 'seller'
-                    ? [...d.sellerEvidence, full]
-                    : d.sellerEvidence,
+                buyerEvidence: full.submittedByRole === 'buyer' ? [...d.buyerEvidence, full] : d.buyerEvidence,
+                sellerEvidence: full.submittedByRole === 'seller' ? [...d.sellerEvidence, full] : d.sellerEvidence,
               }
             : d,
         ),
       }))
-      showToast('Supporting evidence added to dispute record.')
+      showToast('Proof file added.')
     },
     [showToast],
   )
 
   const resolveDispute = useCallback(
-    (
-      id: string,
-      resolution: Exclude<DisputeResolution, 'pending'>,
-      adminNote: string,
-    ) => {
+    (id: string, resolution: Exclude<DisputeResolution, 'pending'>, adminNote: string) => {
       setState((prev) => {
         const target = prev.disputes.find((d) => d.id === id)
         if (!target) return prev
@@ -779,30 +947,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
           ),
           rooms: prev.rooms.map((r) =>
             r.id === target.roomId
-              ? {
-                  ...r,
-                  status: resolution === 'release_seller' ? 'completed' : 'refunded',
-                }
+              ? { ...r, status: resolution === 'release_seller' ? 'completed' : 'refunded' }
               : r,
           ),
-          accounts: prev.accounts.map((a) => {
-            if (a.name !== target.sellerName) return a
-            const next: UserProfile = {
-              ...a,
-              reliability: {
-                ...a.reliability,
-                disputeCount: a.reliability.disputeCount + 1,
-                refundCount:
-                  resolution === 'refund_buyer' || resolution === 'account_suspended'
-                    ? a.reliability.refundCount + 1
-                    : a.reliability.refundCount,
-              },
-            }
-            return { ...next, reliability: { ...next.reliability, score: computeReliabilityScore(next) } }
-          }),
         }
       })
-      showToast('Dispute resolved & reliability metrics updated.')
+      showToast('Case resolved!')
     },
     [showToast],
   )
@@ -811,7 +961,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem(STORAGE_KEY)
     setState(defaultState())
     setRoute('home')
-    showToast('Demo state reset.')
+    showToast('Demo data reset.')
   }, [showToast])
 
   return (
@@ -819,7 +969,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       value={{
         ...state,
         route,
+        setLang,
         navigate,
+        canAccessRoom,
         openRoom,
         joinRoomByCode,
         toast,
@@ -828,6 +980,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         registerAccount,
         logout,
         submitIdentityVerification,
+        runGovApiCheck,
         approveVerification,
         rejectVerification,
         toggleSuspendAccount,
@@ -835,9 +988,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         acceptAndLockProposal,
         fundEscrow,
         submitDeliveryProof,
+        revealDelivery,
+        fastForwardInspectionExpiry,
         toggleChecklistItem,
         confirmAndRelease,
+        updateLateReview,
         sendRoomMessage,
+        signalTyping,
         submitRoomDispute,
         addDisputeEvidence,
         resolveDispute,

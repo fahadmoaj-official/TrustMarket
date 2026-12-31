@@ -9,12 +9,15 @@ import {
   Ticket,
 } from 'lucide-react'
 import { useState } from 'react'
+import { HowVerifyWorks } from '../components/HowVerifyWorks'
 import { VerifiedBadge } from '../components/VerifiedBadge'
 import { useApp } from '../context/useApp'
+import { COPY } from '../data/i18n'
 import { CATEGORY_TEMPLATES } from '../data/seed'
 
 export function HomePage() {
-  const { navigate, joinRoomByCode, openRoom, isAuthenticated } = useApp()
+  const { navigate, joinRoomByCode, openRoom, isAuthenticated, lang } = useApp()
+  const t = COPY[lang]
   const [code, setCode] = useState('')
   const [joinError, setJoinError] = useState('')
 
@@ -35,16 +38,16 @@ export function HomePage() {
         <div className="container minimal-hero-inner">
           <div className="hero-eyebrow-clean">
             <ShieldCheck size={14} />
-            Trusted Transaction Layer · Not an E-Commerce Store
+            {t.heroEyebrow}
           </div>
 
           <h1 className="minimal-hero-title">
-            Safe Deal Rooms for <span className="accent-green">Non-Returnable</span> Digital Deals.
+            {t.heroTitlePre}{' '}
+            <span className="accent-green">{t.heroTitleGreen}</span>{' '}
+            {t.heroTitlePost}
           </h1>
 
-          <p className="minimal-hero-sub">
-            We don&apos;t list products or act as a bank. Create a private room, lock a preset proposal, protect payment through an <strong>authorized payment provider</strong>, and verify before release.
-          </p>
+          <p className="minimal-hero-sub">{t.heroSub}</p>
 
           {/* Google Meet–style Create / Join Bar */}
           <div className="meet-bar">
@@ -54,13 +57,13 @@ export function HomePage() {
               onClick={() => navigate(isAuthenticated ? 'rooms' : 'login')}
             >
               <Plus size={18} />
-              Create Deal Room
+              {t.createRoom}
             </button>
 
             <form onSubmit={handleJoin} className="meet-join-form">
               <input
                 className="input mono meet-join-input"
-                placeholder="Enter Room ID (e.g. TM-TKT-204)"
+                placeholder={t.enterCodePlaceholder}
                 value={code}
                 onChange={(e) => {
                   setCode(e.target.value)
@@ -68,7 +71,7 @@ export function HomePage() {
                 }}
               />
               <button type="submit" className="btn btn-secondary btn-lg">
-                Join
+                {t.join}
               </button>
             </form>
           </div>
@@ -81,15 +84,12 @@ export function HomePage() {
 
           {/* Quick Demo Room Shortcuts */}
           <div className="quick-rooms-row">
-            <span>Try live demo rooms:</span>
-            <button type="button" className="quick-room-chip mono" onClick={() => openRoom('TM-TKT-204')}>
-              TM-TKT-204 · Tickets
+            <span>Quick demo rooms:</span>
+            <button type="button" className="quick-room-chip mono" onClick={() => openRoom('TM-TKT-309')}>
+              TM-TKT-309 · Open Ticket
             </button>
-            <button type="button" className="quick-room-chip mono" onClick={() => openRoom('TM-SUB-881')}>
-              TM-SUB-881 · License
-            </button>
-            <button type="button" className="quick-room-chip mono" onClick={() => openRoom('TM-TKT-519')}>
-              TM-TKT-519 · Completed
+            <button type="button" className="quick-room-chip mono" onClick={() => navigate('login')}>
+              Login as Rafiq/Mehedi for Locked Rooms
             </button>
           </div>
 
@@ -112,6 +112,9 @@ export function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* Seamless Built-In Auto-Playing "How Identity Verification Works" Animation */}
+      <HowVerifyWorks />
 
       {/* The 3 Core Features (A, B, C) */}
       <section className="section">

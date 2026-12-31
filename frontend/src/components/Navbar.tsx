@@ -1,19 +1,21 @@
-import { LogIn, LogOut, Menu, ShieldCheck, User, X } from 'lucide-react'
+import { Globe, LogIn, LogOut, Menu, ShieldCheck, User, X } from 'lucide-react'
 import { useState } from 'react'
 import { useApp } from '../context/useApp'
+import { COPY } from '../data/i18n'
 import type { NavRoute } from '../types'
 import { VerifiedBadge } from './VerifiedBadge'
 
-const NAV_ITEMS: { route: NavRoute; label: string }[] = [
-  { route: 'home', label: 'Home' },
-  { route: 'rooms', label: 'Deal Rooms' },
-  { route: 'disputes', label: 'Disputes' },
-  { route: 'verify', label: 'Verify ID' },
-]
-
 export function Navbar() {
-  const { route, navigate, isAuthenticated, user, logout } = useApp()
+  const { route, navigate, isAuthenticated, user, logout, lang, setLang } = useApp()
   const [menuOpen, setMenuOpen] = useState(false)
+  const t = COPY[lang]
+
+  const navItems: { route: NavRoute; label: string }[] = [
+    { route: 'home', label: t.navHome },
+    { route: 'rooms', label: t.navRooms },
+    { route: 'disputes', label: t.navDisputes },
+    { route: 'verify', label: t.navVerify },
+  ]
 
   const handleNav = (r: NavRoute) => {
     navigate(r)
@@ -31,12 +33,12 @@ export function Navbar() {
             <span className="brand-name">
               Trust<span>Market</span>
             </span>
-            <span className="brand-tag">Trusted Transaction Layer</span>
+            <span className="brand-tag">{t.brandTag}</span>
           </span>
         </button>
 
         <nav className="nav-links" aria-label="Primary navigation">
-          {NAV_ITEMS.map((item) => (
+          {navItems.map((item) => (
             <button
               key={item.route}
               type="button"
@@ -49,6 +51,15 @@ export function Navbar() {
         </nav>
 
         <div className="nav-actions">
+          <button
+            type="button"
+            className="lang-toggle"
+            onClick={() => setLang(lang === 'en' ? 'bn' : 'en')}
+            aria-label="Switch language"
+          >
+            <Globe size={14} />
+            <span>{lang === 'en' ? 'বাংলা' : 'EN'}</span>
+          </button>
           {isAuthenticated ? (
             <>
               <button
@@ -89,7 +100,7 @@ export function Navbar() {
 
       {menuOpen && (
         <div className="mobile-drawer">
-          {NAV_ITEMS.map((item) => (
+          {navItems.map((item) => (
             <button
               key={item.route}
               type="button"

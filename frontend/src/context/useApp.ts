@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import type { Lang } from '../data/i18n'
 import type {
   AuditLog,
   DealCategory,
@@ -21,6 +22,7 @@ export interface AppState {
   disputes: DisputeRecord[]
   verifications: VerificationSubmission[]
   auditLogs: AuditLog[]
+  lang: Lang
 }
 
 export interface SubmitIdentityPayload {
@@ -32,6 +34,8 @@ export interface SubmitIdentityPayload {
   nidFrontPreview?: string
   nidBackPreview?: string
   selfiePreview?: string
+  faceLeftPreview?: string
+  faceRightPreview?: string
   livenessChecks: string[]
 }
 
@@ -42,12 +46,15 @@ export interface CreateRoomPayload {
   deliveryWindow: string
   proposalFields: ProposalField[]
   checklistLabels: string[]
+  sellerSelfie?: string
 }
 
 export interface AppContextValue extends AppState {
   route: NavRoute
+  setLang: (lang: Lang) => void
   navigate: (route: NavRoute) => void
-  openRoom: (roomId: string) => void
+  canAccessRoom: (room: DealRoom) => boolean
+  openRoom: (roomId: string) => { ok: boolean; error?: string }
   joinRoomByCode: (code: string) => { ok: boolean; error?: string }
   toast: string | null
   showToast: (msg: string) => void
@@ -61,16 +68,30 @@ export interface AppContextValue extends AppState {
   }) => { ok: boolean; error?: string }
   logout: () => void
   submitIdentityVerification: (payload: SubmitIdentityPayload) => string
+  runGovApiCheck: (verificationId: string) => void
   approveVerification: (id: string) => void
   rejectVerification: (id: string, note: string) => void
   toggleSuspendAccount: (userId: string) => void
-  createDealRoom: (payload: CreateRoomPayload) => DealRoom | null
-  acceptAndLockProposal: (roomId: string) => void
-  fundEscrow: (roomId: string) => void
-  submitDeliveryProof: (roomId: string, note: string, fileName: string) => void
+  createDealRoom: (payload: CreateRoomPayload, openAfter?: boolean) => DealRoom | null
+  acceptAndLockProposal: (roomId: string, buyerSelfie?: string) => void
+  fundEscrow: (roomId: string, method: 'bKash' | 'SSLCommerz', paymentRef: string) => void
+  submitDeliveryProof: (
+    roomId: string,
+    note: string,
+    fileName: string,
+    previewUrl?: string,
+  ) => void
+  revealDelivery: (roomId: string) => void
+  fastForwardInspectionExpiry: (roomId: string) => void
   toggleChecklistItem: (roomId: string, itemId: string) => void
   confirmAndRelease: (roomId: string, rating: number, comment: string) => void
-  sendRoomMessage: (roomId: string, text: string) => void
+  updateLateReview: (roomId: string, rating: number, comment: string) => void
+  sendRoomMessage: (
+    roomId: string,
+    text: string,
+    attachment?: { name: string; preview?: string },
+  ) => void
+  signalTyping: (roomId: string) => void
   submitRoomDispute: (payload: {
     roomId: string
     reason: string
