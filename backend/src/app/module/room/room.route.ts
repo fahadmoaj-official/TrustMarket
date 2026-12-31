@@ -263,7 +263,7 @@ router.get(
             data: {
                 ...room,
                 ...sanitizeSelfies,
-                proposalFields: room.proposalFields.map((f) => ({
+                proposalFields: room.proposalFields.map((f: { id: string; roomId: string; key: string; label: string; value: string; maskedUntilLocked: boolean }) => ({
                     ...f,
                     value: f.maskedUntilLocked && !isLocked && !isSeller && !isAdmin ? "•••• Hidden until locked" : f.value,
                 })),
