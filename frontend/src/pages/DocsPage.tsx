@@ -1,5 +1,7 @@
 import {
+  AlertTriangle,
   BookOpen,
+  Bot,
   Check,
   Copy,
   Database,
@@ -9,6 +11,7 @@ import {
   Server,
   ShieldCheck,
   Sparkles,
+  Terminal,
   Users,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -193,6 +196,19 @@ export function DocsPage() {
 
         {tab === 'overview' && (
           <div className="grid-2" style={{ gap: 18, marginTop: 20 }}>
+            {/* Team ZeroLoss + UN SDG 8 Target 8.3 + Problem Statement */}
+            <div className="card card-pad" style={{ gridColumn: '1 / -1', display: 'grid', gap: 12, background: 'linear-gradient(135deg, #ecfdf5 0%, #ffffff 70%)', borderColor: 'var(--green-200)' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                <span className="pill pill-green" style={{ fontWeight: 800 }}>Team ZeroLoss</span>
+                <span className="pill pill-gold" style={{ fontWeight: 700 }}>UN SDG 8 — Target 8.3</span>
+                <span className="pill pill-neutral">SEU Hackathon 26</span>
+              </div>
+              <h2 style={{ fontSize: '1.18rem', color: 'var(--green-950)' }}>Problem Statement</h2>
+              <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', lineHeight: 1.65, margin: 0 }}>
+                In Bangladesh, thousands of peer-to-peer deals for non-returnable digital goods—event/transport tickets, hotel bookings, software licenses, and SaaS seats—fail every day because buyers and sellers cannot verify each other’s identity or trust advance payments. Traditional marketplaces lack pre-transaction identity accountability, sealed verification windows, and structured evidence trails, causing fraud losses and discouraging small digital entrepreneurs. Alignment with <strong>UN SDG 8 — Target 8.3</strong> promotes productive entrepreneurship, safe digital trade, and trustworthy economic participation through verified identities before every transaction.
+              </p>
+            </div>
+
             <div className="card card-pad" style={{ display: 'grid', gap: 10 }}>
               <h2 style={{ fontSize: '1.15rem', display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Sparkles size={18} color="var(--green-700)" /> Core Principle: Trust Before Transaction
@@ -229,6 +245,73 @@ export function DocsPage() {
                 <div className="docs-mini-card"><strong>Database</strong><span>PostgreSQL (Prisma 7 ORM · 12 Tables)</span></div>
                 <div className="docs-mini-card"><strong>Hosting &amp; Mail</strong><span>Netlify · Render · Brevo / Resend HTTPS API</span></div>
               </div>
+            </div>
+
+            {/* AI Disclosure + Team Work Breakdown */}
+            <div className="card card-pad" style={{ gridColumn: '1 / -1', display: 'grid', gap: 14 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <h2 style={{ fontSize: '1.15rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Bot size={18} color="var(--green-700)" /> AI Disclosure — Team ZeroLoss vs AI Assistance
+                </h2>
+                <span className="pill pill-neutral" style={{ fontSize: '0.7rem' }}>Transparent Hackathon Attribution</span>
+              </div>
+
+              <div className="grid-3" style={{ gap: 12 }}>
+                <div className="docs-mini-card" style={{ gap: 6 }}>
+                  <strong style={{ color: 'var(--green-800)' }}>Member 1 — UI Design &amp; Frontend UX</strong>
+                  <ul className="docs-list" style={{ fontSize: '0.79rem', paddingLeft: 16, gap: 4 }}>
+                    <li>Defined the emerald-green &amp; white TrustMarket brand theme, typography &amp; <code className="mono">Tiro Bangla</code> bilingual UI direction.</li>
+                    <li>Designed the minimal Google Meet–style Deal Room layout, role-separated Buyer/Seller screens, and card hierarchy.</li>
+                    <li>Shaped hero &amp; explainer animations (How Verification Works, How Disputes Work, sealed delivery blur &amp; 6h countdown).</li>
+                    <li>Designed progressive 3-strike visual warning colors (Yellow → Orange → Deep Red / Frozen) &amp; TrustPay demo modal screens.</li>
+                    <li>Owned layout choices for Live Camera NID frame, 3-angle face capture UI, Admin/User left sidebars, and Quick Demo Auto-Fill cards.</li>
+                  </ul>
+                </div>
+
+                <div className="docs-mini-card" style={{ gap: 6 }}>
+                  <strong style={{ color: 'var(--green-800)' }}>Member 2 — API Design &amp; Backend</strong>
+                  <ul className="docs-list" style={{ fontSize: '0.79rem', paddingLeft: 16, gap: 4 }}>
+                    <li>Specified the 7 REST API v1 modules (<code className="mono">/auth</code>, <code className="mono">/users</code>, <code className="mono">/verifications</code>, <code className="mono">/rooms</code>, <code className="mono">/notifications</code>, <code className="mono">/disputes</code>, <code className="mono">/admin</code>).</li>
+                    <li>Designed the 12-table PostgreSQL Prisma schema, foreign keys, permanent deal history &amp; audit trail rules.</li>
+                    <li>Defined business logic: privacy lock after deal acceptance, buyer/seller action isolation, 6h auto-close, and duration expiry claim blocking.</li>
+                    <li>Owned auth/security requirements: <code className="mono">HttpOnly</code> JWT cookies, refresh rotation, rate limiting, CORS allowlist &amp; deployment setup on Render/Netlify.</li>
+                  </ul>
+                </div>
+
+                <div className="docs-mini-card" style={{ gap: 6 }}>
+                  <strong style={{ color: 'var(--green-800)' }}>Member 3 — QA, Testing &amp; Verification</strong>
+                  <ul className="docs-list" style={{ fontSize: '0.79rem', paddingLeft: 16, gap: 4 }}>
+                    <li>Defined all end-to-end test scenarios across 9 seeded accounts, 10 deal rooms, strike states, and disputes.</li>
+                    <li>Manually tested register/login/logout, email OTP behavior, demo auto-fill, camera/selfie capture, and Police PDF export.</li>
+                    <li>Identified real blocking bugs: buyer selfie loop, Render SMTP port 587 timeout, logout cookie reset, missing spinners, and mobile layout overflows.</li>
+                    <li>Verified fixes on live Render API &amp; Netlify deployment across desktop (<code className="mono">1280px</code>) and mobile (<code className="mono">390×844</code>) viewports.</li>
+                  </ul>
+                </div>
+              </div>
+
+              <div style={{ padding: 12, borderRadius: 12, background: '#f8fafc', border: '1px solid var(--border)', display: 'grid', gap: 6 }}>
+                <strong style={{ fontSize: '0.86rem', color: 'var(--green-950)' }}>AI Tools Used &amp; Scope of AI Assistance (Google Antigravity Coding Agent)</strong>
+                <ul className="docs-list" style={{ fontSize: '0.81rem', gap: 4 }}>
+                  <li><strong>Code Scaffolding &amp; Refactoring:</strong> Generated boilerplate React/TypeScript components, Express route handlers, Prisma schema/seed scripts, and CSS styling guided by Team ZeroLoss specifications.</li>
+                  <li><strong>Debugging &amp; Integration:</strong> Assisted diagnosing ESM startup on Render, CORS/cookie headers, <code className="mono">localStorage</code> removal, <code className="mono">hasBuyerSelfie</code> privacy flag fix, and HTTPS Brevo/Resend email fallback.</li>
+                  <li><strong>Documentation &amp; Automated QA Support:</strong> Drafted <code className="mono">/docs</code> API/schema tables, <code className="mono">docs/README.md</code>, and assisted with lint/build checks and browser viewport verification.</li>
+                </ul>
+              </div>
+            </div>
+
+            {/* Simulated Features & Limitations */}
+            <div className="card card-pad" style={{ gridColumn: '1 / -1', display: 'grid', gap: 10, borderColor: '#fde68a', background: '#fffbeb' }}>
+              <h2 style={{ fontSize: '1.1rem', display: 'flex', alignItems: 'center', gap: 8, color: '#92400e' }}>
+                <AlertTriangle size={18} color="#d97706" /> Simulated Features &amp; Known Limitations
+              </h2>
+              <ul className="docs-list" style={{ fontSize: '0.84rem', color: '#78350f' }}>
+                <li><strong>TrustPay Escrow (bKash / SSLCommerz):</strong> Payment modals and transaction refs (<code className="mono">BKS-*</code>, <code className="mono">SSL-*</code>) are <em>simulated demo states</em>. No real money is collected or transferred.</li>
+                <li><strong>BD Gov NID API Match (<code className="mono">98.4%</code>):</strong> National ID lookup and face match percentage are <em>simulated</em> behind the scenes (no live government API integration).</li>
+                <li><strong>Live Camera &amp; Deal Selfies:</strong> Uses real <code className="mono">getUserMedia</code> when permitted; automatically falls back to a labeled demo canvas snapshot when no webcam/permission is available.</li>
+                <li><strong>Police / Cyber Crime PDF Report:</strong> Generates an unmasked printable dossier PDF for demonstration of legal escalation workflows (not connected to law enforcement systems).</li>
+                <li><strong>Synthetic Seeded Data:</strong> All 9 demo accounts, 10 rooms, 2 disputes, reviews, and strike logs in the database are synthetic test records created by <code className="mono">backend/prisma/seed.ts</code>.</li>
+                <li><strong>Render Free-Tier Cold Start &amp; SMTP:</strong> Free-tier backend may take 30–50 seconds to wake after idling, and outbound SMTP ports (<code className="mono">25/465/587</code>) are blocked on Render Free Tier (real email OTP requires an HTTPS provider like Brevo/Resend or local SMTP).</li>
+              </ul>
             </div>
           </div>
         )}
@@ -337,6 +420,45 @@ export function DocsPage() {
 
         {tab === 'deploy' && (
           <div style={{ display: 'grid', gap: 18, marginTop: 20 }}>
+            {/* Local Setup Commands */}
+            <div className="card card-pad" style={{ display: 'grid', gap: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                <h2 style={{ fontSize: '1.12rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Terminal size={17} color="var(--green-700)" /> Local Setup &amp; Build Commands
+                </h2>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() =>
+                    copyText(
+                      'local-setup',
+                      `git clone https://github.com/fahadmoaj-official/TrustMarket.git\ncd TrustMarket\n\n# 1. Backend setup (runs on port 5050)\ncd backend && npm install\nnpx prisma generate && npx prisma migrate deploy\nnpm run seed\nnpm run dev\n\n# 2. Frontend setup (new terminal)\ncd frontend && npm install\nnpm run dev\n\n# 3. Production builds\nnpm --prefix backend run build\nnpm --prefix frontend run build`,
+                    )
+                  }
+                >
+                  {copiedKey === 'local-setup' ? <Check size={13} color="#059669" /> : <Copy size={13} />}
+                  {copiedKey === 'local-setup' ? 'Copied' : 'Copy All'}
+                </button>
+              </div>
+              <pre className="docs-code">{`git clone https://github.com/fahadmoaj-official/TrustMarket.git
+cd TrustMarket
+
+# 1. Backend (PostgreSQL + Prisma 7, port 5050)
+cd backend && npm install
+npx prisma generate && npx prisma migrate deploy
+npm run seed
+npm run dev
+
+# 2. Frontend (React 19 + Vite 8, new terminal)
+cd frontend && npm install
+npm run dev
+
+# 3. Production Builds & Lint
+npm --prefix frontend run lint
+npm --prefix frontend run build
+npm --prefix backend run build`}</pre>
+            </div>
+
             <div className="card card-pad" style={{ display: 'grid', gap: 12 }}>
               <h2 style={{ fontSize: '1.12rem' }}>Environment Variables</h2>
               <div className="grid-2" style={{ gap: 14 }}>
